@@ -1,4 +1,4 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 const origin = "http://localhost:3000",
   password = "Test" + crypto.randomUUID();
 Object.assign(process.env, {
@@ -89,6 +89,84 @@ try {
   await call("saved", p, { doctor: slot.doctor });
   assert.equal(((await (await call("saved", p)).json()) as any[]).length, 1);
   await call("chat", "", { messages: ["chest pain"], consent: true });
+  await call(
+    "auth/register",
+    "",
+    {
+      name: "Demo",
+      email: "visitor@example.org",
+      password,
+      role: "admin",
+      avatar: "",
+    },
+    400,
+  );
+  const other = (
+    await call("auth/register", "", {
+      name: "Demo",
+      email: "visitor@example.org",
+      password,
+      role: "user",
+      avatar: "",
+    })
+  ).headers
+    .get("set-cookie")!
+    .split(";")[0];
+  await call("pdf/invoice/" + id, other, undefined, 404);
+  await call("consult/" + id, other, undefined, 403);
+  await call("consult/" + id, p, { kind: "history", body: "Demo history" });
+  await call("appointments/" + id, d, { status: "In-Progress" });
+  await call("consult/" + id, p, { kind: "message", body: "Demo message" });
+  const room: any = await (await call("consult/" + id, d)).json();
+  assert.equal(room.history, "Demo history");
+  assert.equal(room.messages.length, 1);
+  await call("appointments/" + id, d, {
+    status: "Completed",
+    notes: "Example",
+  });
+  await call("consult/" + id, p, { kind: "rating", rating: 4 });
+  await call("pdf/notes/" + id, p);
+  assert.equal(
+    await settle(b.id, { ...v, tran_id: b.id, bank_tran_id: "late" }),
+    "Reconciliation",
+  );
+  const op = (
+    await call("auth/register", "", {
+      name: "New doctor",
+      email: "operator@example.org",
+      password,
+      role: "operator",
+      avatar: "",
+    })
+  ).headers
+    .get("set-cookie")!
+    .split(";")[0];
+  const profile: any = await (await call("me", op)).json();
+  await call("slots", op, {}, 403);
+  await call("application", op, {
+    department: "Cardiology",
+    license: "data:image/png;base64,AAAA",
+    registration: "DEMO",
+    qualifications: "MBBS",
+    clinic: "Demo",
+    city: "Dhaka",
+    experience: "2 years",
+    fee: 400,
+  });
+  await call("admin/manage", admin, { id: profile.id, action: "Approved" });
+  await call("doctors/" + profile.id);
+  await call("admin/manage", admin, { id: profile.id, action: "suspend" });
+  await call("doctors/" + profile.id, "", undefined, 404);
+  await call("me", op, undefined, 401);
+  assert.equal(
+    (
+      await fetch(process.env.API + "/api/logout", {
+        method: "POST",
+        headers: { origin: "https://example.org", cookie: p },
+      })
+    ).status,
+    403,
+  );
   await call("logout", p, {});
   await call("me", p, undefined, 401);
   console.log("Integration assertions passed");

@@ -1,4 +1,4 @@
-﻿import { c, tx, stamp } from "./db.js";
+import { c, tx, stamp } from "./db.js";
 import { guard, check, doctor } from "./auth.js";
 import { text } from "./catalog.js";
 import { z } from "zod";
@@ -39,6 +39,13 @@ export function admin(a: Express) {
     r.json({
       users,
       doctors: await c("doctors").find().toArray(),
+      specialties: await c("doctors")
+        .aggregate([
+          { $match: { active: true } },
+          { $sortByCount: "$department" },
+          { $limit: 5 },
+        ])
+        .toArray(),
       logs: await c("auditLogs")
         .find()
         .sort({ createdAt: -1 })

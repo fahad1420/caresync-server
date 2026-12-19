@@ -1,4 +1,4 @@
-﻿import { MongoClient, type ClientSession } from "mongodb";
+import { MongoClient, type ClientSession } from "mongodb";
 import { z } from "zod";
 export const env = z
   .object({
@@ -26,7 +26,8 @@ export async function setup() {
     reviews: "doctor patient rating",
     prescriptions: "appointment patient doctor",
     consultationNotes: "appointment patient doctor",
-    medicalRecords: "patient",
+    medicalRecords: "patient appointment doctor",
+    messages: "appointment patient doctor body",
     savedSpecialists: "patient doctor",
     supportTickets: "email message",
     auditLogs: "actor action",
@@ -56,6 +57,7 @@ export async function setup() {
     { gateway: 1 },
     { unique: true, sparse: true },
   );
+  await c("messages").createIndex({ appointment: 1, createdAt: -1 });
   await c("savedSpecialists").createIndex(
     { patient: 1, doctor: 1 },
     { unique: true },

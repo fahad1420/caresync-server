@@ -1,4 +1,4 @@
-﻿import express from "express";
+import express from "express";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
@@ -13,6 +13,7 @@ import { gateway } from "./gateway.js";
 import { analytics } from "./analytics.js";
 import { documents } from "./documents.js";
 import { assistant } from "./assistant.js";
+import { consultation } from "./consultation.js";
 await setup();
 const a = express();
 a.set("trust proxy", 1);
@@ -49,6 +50,7 @@ for (const register of [
   analytics,
   documents,
   assistant,
+  consultation,
 ])
   register(a);
 const errors: express.ErrorRequestHandler = (e, q, r, next) => {
