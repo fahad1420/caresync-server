@@ -59,6 +59,7 @@ export async function seed() {
       {
         $setOnInsert: {
           ...doctor(u),
+          avatar: "/" + (1 + (Math.floor(i / 2) % 2) * 2 + (i % 2)) + ".jpg",
           department,
           city,
           clinic,

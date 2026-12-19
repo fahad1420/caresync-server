@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+﻿import assert from "node:assert/strict";
 const origin = "http://localhost:3000",
   password = "Test" + crypto.randomUUID();
 Object.assign(process.env, {
@@ -74,7 +74,41 @@ try {
     amount: slot.fee,
   };
   await assert.rejects(settle(id, { ...v, amount: 1 }));
-  await Promise.all([settle(id, v), settle(id, v)]);
+  const nativeFetch = globalThis.fetch;
+  process.env.STORE_ID = "isolated";
+  process.env.STORE_PASS = "isolated";
+  const tran_id = id.replaceAll("-", "");
+  globalThis.fetch = async (input, init) => {
+    if (String(input).startsWith("https://sandbox.sslcommerz.com/validator/"))
+      return Response.json({
+        ...v,
+        tran_id,
+        amount: String(input).includes("val_id=wrong") ? 1 : v.amount,
+      });
+    return nativeFetch(input, init);
+  };
+  try {
+    const callback = (result: string, val_id = "demo") =>
+      fetch(process.env.API + "/api/callback/" + result, {
+        method: "POST",
+        body: new URLSearchParams({ tran_id, val_id }),
+        redirect: "manual",
+      });
+    for (const result of ["fail", "cancel"])
+      assert.equal(
+        (await callback(result)).headers.get("location"),
+        origin + "/payment/" + result,
+      );
+    assert.equal((await callback("success", "wrong")).status, 400);
+    const [success, ipn] = await Promise.all([
+      callback("success"),
+      callback("ipn"),
+    ]);
+    assert.equal(success.headers.get("location"), origin + "/payment/success");
+    assert.equal(ipn.status, 200);
+  } finally {
+    globalThis.fetch = nativeFetch;
+  }
   const stats: any = await (await call("analytics/operator", d)).json();
   assert.equal(stats.revenue, slot.fee);
   assert.equal(stats.total, 1);
