@@ -1,21 +1,63 @@
-﻿import {MongoClient,type ClientSession} from 'mongodb'
-import {z} from 'zod'
-export const env=z.object({MONGO_URI:z.string().min(1),JWT_SECRET:z.string().min(32),WEB:z.url(),API:z.url()}).parse(process.env)
-export const client=new MongoClient(env.MONGO_URI),db=client.db(), c=(name:string)=>db.collection<any>(name)
-export const tx=<T>(fn:(s:ClientSession)=>Promise<T>)=>client.withSession(s=>s.withTransaction(()=>fn(s)))
-export const stamp=()=>({id:crypto.randomUUID(),createdAt:new Date()})
-export async function setup(){
-const keys:Record<string,string>={users:'email role',doctors:'name department',clinics:'name',departments:'name',slots:'doctor start end fee',appointments:'patient doctor slot status',payments:'patient doctor amount status',reviews:'doctor patient rating',prescriptions:'appointment patient doctor',consultationNotes:'appointment patient doctor',medicalRecords:'patient',savedSpecialists:'patient doctor',supportTickets:'email message',auditLogs:'actor action'}
-for(const [name,fields] of Object.entries(keys)){
-const validator={$jsonSchema:{bsonType:'object',required:['id','createdAt',...fields.split(' ')],properties:{id:{bsonType:'string'},createdAt:{bsonType:'date'}}}}
-await db.createCollection(name,{validator}).catch(e=>{if(e.code!==48)throw e})
-await c(name).createIndex({id:1},{unique:true})
-}
-await c('users').createIndex({email:1},{unique:true})
-await c('doctors').createIndex({active:1,department:1,city:1,fee:1})
-await c('slots').createIndex({doctor:1,start:1},{unique:true})
-await c('appointments').createIndex({patient:1,start:1})
-await c('appointments').createIndex({doctor:1,status:1})
-await c('payments').createIndex({gateway:1},{unique:true,sparse:true})
-await c('savedSpecialists').createIndex({patient:1,doctor:1},{unique:true})
+﻿import { MongoClient, type ClientSession } from "mongodb";
+import { z } from "zod";
+export const env = z
+  .object({
+    MONGO_URI: z.string().min(1),
+    JWT_SECRET: z.string().min(32),
+    WEB: z.url(),
+    API: z.url(),
+  })
+  .parse(process.env);
+export const client = new MongoClient(env.MONGO_URI),
+  db = client.db(),
+  c = (name: string) => db.collection<any>(name);
+export const tx = <T>(fn: (s: ClientSession) => Promise<T>) =>
+  client.withSession((s) => s.withTransaction(() => fn(s)));
+export const stamp = () => ({ id: crypto.randomUUID(), createdAt: new Date() });
+export async function setup() {
+  const keys: Record<string, string> = {
+    users: "email role",
+    doctors: "name department",
+    clinics: "name",
+    departments: "name",
+    slots: "doctor start end fee",
+    appointments: "patient doctor slot status",
+    payments: "patient doctor amount status",
+    reviews: "doctor patient rating",
+    prescriptions: "appointment patient doctor",
+    consultationNotes: "appointment patient doctor",
+    medicalRecords: "patient",
+    savedSpecialists: "patient doctor",
+    supportTickets: "email message",
+    auditLogs: "actor action",
+  };
+  for (const [name, fields] of Object.entries(keys)) {
+    const validator = {
+      $jsonSchema: {
+        bsonType: "object",
+        required: ["id", "createdAt", ...fields.split(" ")],
+        properties: {
+          id: { bsonType: "string" },
+          createdAt: { bsonType: "date" },
+        },
+      },
+    };
+    await db.createCollection(name, { validator }).catch((e) => {
+      if (e.code !== 48) throw e;
+    });
+    await c(name).createIndex({ id: 1 }, { unique: true });
+  }
+  await c("users").createIndex({ email: 1 }, { unique: true });
+  await c("doctors").createIndex({ active: 1, department: 1, city: 1, fee: 1 });
+  await c("slots").createIndex({ doctor: 1, start: 1 }, { unique: true });
+  await c("appointments").createIndex({ patient: 1, start: 1 });
+  await c("appointments").createIndex({ doctor: 1, status: 1 });
+  await c("payments").createIndex(
+    { gateway: 1 },
+    { unique: true, sparse: true },
+  );
+  await c("savedSpecialists").createIndex(
+    { patient: 1, doctor: 1 },
+    { unique: true },
+  );
 }
