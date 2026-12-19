@@ -8,7 +8,9 @@
     "build": "tsc",
     "start": "node --env-file-if-exists=.env dist/index.js",
     "dev": "tsx --env-file=.env index.ts",
-    "lint": "prettier --check *.ts"
+    "lint": "prettier --check *.ts",
+    "demo": "tsx --env-file=.env demo.ts",
+    "seed": "tsx --env-file=.env populate.ts"
   },
   "keywords": [],
   "author": "",

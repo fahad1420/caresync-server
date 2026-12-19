@@ -1,4 +1,4 @@
-﻿import {c,stamp,tx} from './db.js'
+import {c,stamp,tx} from './db.js'
 import {guard,check} from './auth.js'
 import {available} from './catalog.js'
 import {z} from 'zod'
@@ -28,7 +28,7 @@ await c('appointments').insertOne({...common,slot,expires,symptoms,patientName:u
 await c('payments').insertOne({...common,appointment:b.id},{session})
 });r.json(b)})
 a.post('/api/appointments/:id',guard('user','operator'),async(q,r)=>{
-const u=r.locals.u,id=q.params.id
+const u=r.locals.u,id=z.uuid().parse(q.params.id)
 if(u.role==='user')await release(id,u.id)
 else{
 const {status,notes,prescription}=z.object({status:z.enum(['In-Progress','Completed']),notes:z.string().max(4000).default(''),prescription:z.string().max(4000).default('')}).parse(q.body)
@@ -39,3 +39,4 @@ if(status==='Completed')for(const [table,body] of Object.entries({consultationNo
 })}
 r.json({})})
 }
+
