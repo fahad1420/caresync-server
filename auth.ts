@@ -1,4 +1,4 @@
-﻿import jwt from 'jsonwebtoken'
+import jwt from 'jsonwebtoken'
 import bcrypt from 'bcryptjs'
 import {OAuth2Client} from 'google-auth-library'
 import type {RequestHandler,Express} from 'express'
@@ -39,7 +39,7 @@ check(u&&!u.suspended,403)
 res.cookie('sid',jwt.sign({id:u.id,version:u.version},env.JWT_SECRET,{expiresIn:'8h'}),{httpOnly:true,secure:env.WEB.startsWith('https:'),sameSite:'lax',maxAge:28800000}).json({role:u.role})
 })
 a.post('/api/logout',guard(),async(_,r)=>{await c('users').updateOne({id:r.locals.u.id},{$inc:{version:1}});r.clearCookie('sid').json({})})
-a.get('/api/me',guard(),(_,r)=>{const {hash,sub,_id,version,...data}=r.locals.u;r.json(data)})
+a.get('/api/me',guard(),(_,r)=>{const {hash,license,sub,_id,version,...data}=r.locals.u;r.json(data)})
 a.post('/api/profile',guard(),async(q,r)=>{
 const data=z.object({name,phone:z.string().max(30),bio:z.string().max(800),avatar}).parse(q.body)
 const id=r.locals.u.id
@@ -47,3 +47,4 @@ await c('users').updateOne({id},{$set:data})
 await c('doctors').updateOne({id},{$set:{name:data.name,avatar:data.avatar,bio:data.bio}})
 r.json(data)})
 }
+
