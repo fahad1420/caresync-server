@@ -1,0 +1,42 @@
+﻿import { MongoClient } from "mongodb";
+const uri = process.env.MONGO_URI || "";
+if (
+  !uri.startsWith("mongodb+srv://") ||
+  !new URL(uri).hostname.endsWith(".mongodb.net") ||
+  new URL(uri).pathname != "/caresync_demo"
+) {
+  console.error(
+    "Configure an Atlas SRV URI targeting caresync_demo. No writes made.",
+  );
+  process.exit(1);
+}
+const id = crypto.randomUUID();
+const open = () => new MongoClient(uri, { serverSelectionTimeoutMS: 10000 });
+const writer = open(),
+  reader = open();
+try {
+  await writer.withSession((s) =>
+    s.withTransaction(async () => {
+      await writer
+        .db()
+        .collection("integrationChecks")
+        .insertOne({ id, createdAt: new Date() }, { session: s });
+    }),
+  );
+  if (!(await reader.db().collection("integrationChecks").findOne({ id })))
+    throw Error();
+  if (
+    !(await reader.db().collection("integrationChecks").deleteOne({ id }))
+      .deletedCount
+  )
+    throw Error();
+  console.log("PASS Atlas transaction, independent read and probe cleanup");
+} catch {
+  console.error(
+    "Atlas check failed. Check network access, URI encoding, database user permissions and integrationChecks for an incomplete probe.",
+  );
+  process.exitCode = 1;
+} finally {
+  await writer.close();
+  await reader.close();
+}

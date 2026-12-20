@@ -10,7 +10,8 @@
     "dev": "tsx --env-file=.env index.ts",
     "lint": "eslint *.ts",
     "demo": "tsx --env-file=.env demo.ts",
-    "seed": "tsx --env-file=.env populate.ts"
+    "seed": "tsx --env-file=.env populate.ts",
+    "verify:atlas": "node --env-file=.env dist/verify-atlas.js"
   },
   "keywords": [],
   "author": "",
