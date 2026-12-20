@@ -32,6 +32,27 @@ async function login(name: string) {
     .split(";")[0];
 }
 try {
+  const { demoGoogleIdentity } = await import("./auth.js");
+  const subject = crypto.randomUUID();
+  const alias = demoGoogleIdentity(subject, password);
+  assert.ok(!JSON.stringify(alias).includes(subject));
+  assert.deepEqual(alias, demoGoogleIdentity(subject, password));
+  assert.notEqual(
+    alias.sub,
+    demoGoogleIdentity(subject, crypto.randomUUID()).sub,
+  );
+  await call(
+    "auth/register",
+    "",
+    {
+      name: "Example",
+      email: "admin@caresync.com",
+      role: "user",
+      password,
+      avatar: "",
+    },
+    403,
+  );
   const p = await login("patient"),
     d = await login("doctor"),
     admin = await login("admin");
@@ -324,6 +345,14 @@ try {
   await call("doctors/" + profile.id);
   await call("admin/manage", admin, { id: profile.id, action: "suspend" });
   await call("doctors/" + profile.id, "", undefined, 404);
+  await call("admin/manage", admin, { id: profile.id, action: "restore" });
+  await call("doctors/" + profile.id);
+  const overview = (await (await call("admin/overview", admin)).json()) as any;
+  assert.equal(
+    overview.doctors.find((x: any) => x.id === profile.id).hasLicense,
+    true,
+  );
+  assert.ok(!JSON.stringify(overview).includes("data:image/"));
   await call("me", op, undefined, 401);
   assert.equal(
     (

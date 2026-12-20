@@ -5,10 +5,12 @@ if (
   !URL.canParse(uri) ||
   !uri.startsWith("mongodb+srv://") ||
   !new URL(uri).hostname.endsWith(".mongodb.net") ||
-  new URL(uri).pathname != "/caresync_demo"
+  !["/caresync_demo", "/caresync_submission_demo"].includes(
+    new URL(uri).pathname,
+  )
 ) {
   console.error(
-    "Configure an Atlas SRV URI targeting caresync_demo. No writes made.",
+    "Configure an Atlas SRV URI targeting an isolated CareSync demo. No writes made.",
   );
   process.exit(1);
 }

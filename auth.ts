@@ -1,9 +1,10 @@
-﻿import jwt from "jsonwebtoken";
+﻿import { createHmac } from "node:crypto";
+import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
 import { OAuth2Client } from "google-auth-library";
 import type { RequestHandler, Express } from "express";
 import { z } from "zod";
-import { c, env, stamp, tx } from "./db.js";
+import { c, db, submissionDb, env, stamp, tx } from "./db.js";
 export function check(
   ok: unknown,
   status = 400,
@@ -60,6 +61,16 @@ export const doctor = (u: any) => ({
   rating: 0,
   fee: 0,
 });
+// The public assignment database must not expose a real Google profile to demo admins.
+export function demoGoogleIdentity(subject: string, secret: string) {
+  const sub = createHmac("sha256", secret).update(subject).digest("hex");
+  return {
+    sub,
+    email: "google-" + sub.slice(0, 32) + "@example.invalid",
+    name: "Demo patient " + sub.slice(0, 6),
+    avatar: "",
+  };
+}
 export function auth(a: Express) {
   a.post("/api/auth/:method", async (req, res) => {
     const method = req.params.method;
@@ -75,6 +86,13 @@ export function auth(a: Express) {
         })
         .strict()
         .parse(req.body);
+      check(
+        !/^(admin|patient|doctor[0-9]*)@caresync\.com$|@example\.invalid$/i.test(
+          data.email,
+        ),
+        403,
+        "Reserved demo address",
+      );
       u = { ...stamp(), ...data, hash: await bcrypt.hash(p, 12), version: 0 };
       const user = u;
       await tx(async (session) => {
@@ -90,18 +108,21 @@ export function auth(a: Express) {
         .then((t) => t.getPayload())
         .catch(() => null);
       check(g?.email_verified && g.email, 401);
+      const identity =
+        db.databaseName === submissionDb
+          ? demoGoogleIdentity(
+              g.sub,
+              z.string().min(32).parse(process.env.GOOGLE_ALIAS_SECRET),
+            )
+          : {
+              sub: g.sub,
+              email: g.email.toLowerCase(),
+              name: g.name || g.email,
+              avatar: g.picture,
+            };
       u = await c("users").findOneAndUpdate(
-        { sub: g.sub },
-        {
-          $setOnInsert: {
-            ...stamp(),
-            email: g.email.toLowerCase(),
-            role: "user",
-            name: g.name || g.email,
-            avatar: g.picture,
-            version: 0,
-          },
-        },
+        { sub: identity.sub },
+        { $setOnInsert: { ...stamp(), ...identity, role: "user", version: 0 } },
         { upsert: true, returnDocument: "after" },
       );
     } else {

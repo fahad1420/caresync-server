@@ -41,7 +41,30 @@ export function admin(a: Express) {
       .toArray();
     r.json({
       users,
-      doctors: await c("doctors").find().toArray(),
+      doctors: await c("doctors")
+        .aggregate([
+          {
+            $lookup: {
+              from: "users",
+              localField: "id",
+              foreignField: "id",
+              pipeline: [
+                { $match: { role: "operator" } },
+                {
+                  $project: {
+                    _id: 0,
+                    hasLicense: { $ne: [{ $ifNull: ["$license", ""] }, ""] },
+                  },
+                },
+              ],
+              as: "owner",
+            },
+          },
+          { $unwind: "$owner" },
+          { $set: { hasLicense: "$owner.hasLicense" } },
+          { $unset: "owner" },
+        ])
+        .toArray(),
       specialties: await c("doctors")
         .aggregate([
           { $match: { active: true } },
@@ -107,7 +130,7 @@ export function admin(a: Express) {
           );
         } else {
           await c("locks").updateOne(
-            { key: "admin" },
+            { _id: "admin" },
             { $inc: { revision: 1 } },
             { session, upsert: true },
           );
@@ -132,7 +155,19 @@ export function admin(a: Express) {
               { $setOnInsert: doctor(u) },
               { session, upsert: true },
             );
-          if (action !== "restore")
+          if (action === "restore" && u.role === "operator") {
+            await c("doctors").updateOne(
+              { id, verification: "Approved" },
+              { $set: { active: true } },
+              { session },
+            );
+          } else if (action === "suspend") {
+            await c("doctors").updateOne(
+              { id },
+              { $set: { active: false } },
+              { session },
+            );
+          } else if (action !== "restore")
             await c("doctors").updateOne(
               { id },
               { $set: { active: false, verification: "Pending" } },

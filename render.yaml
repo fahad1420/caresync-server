@@ -19,3 +19,5 @@
         sync: false
       - key: API
         sync: false
+      - key: GOOGLE_ALIAS_SECRET
+        generateValue: true

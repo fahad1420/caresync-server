@@ -9,11 +9,13 @@ export const env = z
     API: z.url(),
   })
   .parse(process.env);
+export const submissionDb = "caresync_submission_demo";
 if (process.env.RENDER === "true") {
+  z.string().min(32).parse(process.env.GOOGLE_ALIAS_SECRET);
   if (
     !env.MONGO_URI.startsWith("mongodb+srv://") ||
     !URL.canParse(env.MONGO_URI) ||
-    new URL(env.MONGO_URI).pathname !== "/caresync_demo" ||
+    new URL(env.MONGO_URI).pathname !== "/" + submissionDb ||
     !new URL(env.MONGO_URI).hostname.endsWith(".mongodb.net") ||
     ![env.WEB, env.API].every(
       (value) =>
@@ -21,7 +23,7 @@ if (process.env.RENDER === "true") {
     )
   )
     throw Error(
-      "Configure Atlas caresync_demo and exact HTTPS origins for Render",
+      "Configure isolated Atlas caresync_submission_demo and exact HTTPS origins for Render",
     );
 }
 function connect() {
