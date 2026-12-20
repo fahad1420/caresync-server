@@ -241,6 +241,55 @@ try {
   await call("saved", p, { doctor: slot.doctor });
   assert.equal(((await (await call("saved", p)).json()) as any[]).length, 1);
   await call("chat", "", { messages: ["chest pain"], consent: true });
+  const ask = (latest: string, status = 200) =>
+    call(
+      "chat",
+      "",
+      { messages: ["What does a neurologist do?", latest], consent: true },
+      status,
+    );
+  assert.match((await (await ask("hi")).json()).answer, /Hello/);
+  const originalFetch = globalThis.fetch;
+  const priorKey = process.env.GEMINI_KEY,
+    priorModel = process.env.GEMINI_MODEL;
+  process.env.GEMINI_KEY = "test-only";
+  process.env.GEMINI_MODEL = "fixture";
+  const reply = {
+    answer: "Sample answer",
+    urgent: false,
+    department: "Neurology",
+  };
+  let payload: unknown = reply;
+  globalThis.fetch = async (url, init) => {
+    if (!String(url).startsWith("https://generativelanguage.googleapis.com/"))
+      return originalFetch(url, init);
+    const body = JSON.parse(String(init?.body));
+    assert.equal(body.generationConfig.responseSchema.type, "OBJECT");
+    assert.equal(
+      JSON.parse(body.contents[0].parts[0].text).latestQuestion,
+      "Follow up",
+    );
+    return Response.json({
+      candidates: [{ content: { parts: [{ text: JSON.stringify(payload) }] } }],
+    });
+  };
+  try {
+    for (payload of [reply, [reply]])
+      assert.equal(
+        (await (await ask("Follow up")).json()).answer,
+        reply.answer,
+      );
+    for (payload of [[], [reply, reply], null]) {
+      const failure = await ask("Follow up", 502);
+      assert.match((await failure.json()).error, /try again/);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (priorKey) process.env.GEMINI_KEY = priorKey;
+    else delete process.env.GEMINI_KEY;
+    if (priorModel) process.env.GEMINI_MODEL = priorModel;
+    else delete process.env.GEMINI_MODEL;
+  }
   await call(
     "auth/register",
     "",
