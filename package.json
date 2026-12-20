@@ -12,7 +12,8 @@
     "demo": "tsx --env-file=.env demo.ts",
     "seed": "tsx --env-file=.env populate.ts",
     "verify:atlas": "node --env-file=.env dist/verify-atlas.js",
-    "verify:stripe": "node --env-file-if-exists=.env dist/verify-stripe.js"
+    "verify:stripe": "node --env-file-if-exists=.env dist/verify-stripe.js",
+    "migrate:departments": "node --env-file=.env dist/migrate-departments.js"
   },
   "keywords": [],
   "author": "",

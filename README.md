@@ -1,14 +1,25 @@
-﻿# CareSync server
+# CareSync server
 
 Express and TypeScript service for specialist discovery, reservations, sandbox billing and role-based consultations.
 
+## Submission status
+
+Public website and source URLs await verified deployment. Only synthetic data and Stripe test mode are supported. The three sign-ins below use passwords chosen when the isolated database is first provisioned. Use the private submission sheet for evaluator passwords. Never publish credentials for an existing database.
+
+## Assignment workflows
+
+- Patients can filter specialists, save profiles, book by time and visit mode, check test payments and download verified PDF receipts.
+- Operators manage schedules and visits, record attendance and prescriptions, and review monthly activity, ratings and earnings.
+- Administrators review applications, account access, departments, bookings, support tickets and Stripe transactions.
+- Google sign-in, Gemini suggestions, ImgBB profile images and direct WebRTC visits require separate runtime configuration.
+
 ## Local setup
 
-Use Node 24+ with npm. Run npm ci and copy .env.example to .env in both repositories. Keep the directories side by side as caresync-server and caresync-client. Run npm run build in the server first.
+Use Node 24+ with npm. Run npm ci and copy .env.example to .env on the server and .env.local on the client. Keep the directories side by side as caresync-server and caresync-client. Run npm run build in the server first.
 
 Set a random JWT_SECRET with at least 32 characters. Set ADMIN_PASSWORD to the assignment password supplied privately and choose a separate DEMO_PASSWORD. Run npm run demo from the server to start a disposable single-node replica set with synthetic fixtures. The first run downloads MongoDB. In a second terminal run npm run dev from the client and visit http://localhost:3000.
 
-For persistent fixtures set MONGO_URI to a dedicated replica set database ending in _demo and run npm run seed then npm start. Never seed production. Re-running preserves existing passwords.
+For persistent fixtures set MONGO_URI to a dedicated replica set database ending in _demo and run npm run seed then npm start. Never seed production. Existing passwords are preserved. Do not reseed an existing directory to add departments.
 
 | Account | Environment variable |
 |---|---|
@@ -79,3 +90,7 @@ Checkout uses one idempotency key per booking. A signed, test-mode, paid Checkou
 
 The server integration suite uses mocked Checkout transport and Stripe SDK signatures with synthetic secrets. The client suite verifies that a forged success return cannot produce a receipt. Neither suite performs a real payment or establishes sandbox account eligibility.
 
+
+## Existing directory migration
+
+Run npm run build then npm run migrate:departments from the server directory against an existing CareSync demo replica set configured in .env. The command accepts only caresync_demo and caresync_submission_demo. It adds missing Orthopedics and General Medicine in a transaction, checks existing documents for equality and reports counts. Running again should insert nothing. It creates no clinicians, slots or logins. Use the fresh seed instructions for an empty submission database.
