@@ -1,4 +1,5 @@
-﻿import assert from "node:assert/strict";
+﻿import sharp from "sharp";
+import assert from "node:assert/strict";
 const origin = "http://localhost:3000",
   password = "Test" + crypto.randomUUID();
 Object.assign(process.env, {
@@ -10,8 +11,10 @@ Object.assign(process.env, {
   JWT_SECRET: crypto.randomUUID(),
 });
 const { cluster, server } = await import("./demo.js");
+const { cleanImage } = await import("./images.js");
+await assert.rejects(cleanImage("data:image/png;base64,AAAA", 512));
 const { client } = await import("./db.js");
-const { settle } = await import("./gateway.js");
+const { settle, gatewayId } = await import("./gateway.js");
 async function call(path: string, cookie = "", data?: any, status = 200) {
   const r = await fetch(process.env.API + "/api/" + path, {
     headers: { origin, cookie, "content-type": "application/json" },
@@ -71,13 +74,15 @@ try {
     status: "VALID",
     currency: "BDT",
     bank_tran_id: "synthetic",
+    risk_level: 0,
     amount: slot.fee,
   };
   await assert.rejects(settle(id, { ...v, amount: 1 }));
   const nativeFetch = globalThis.fetch;
   process.env.STORE_ID = "isolated";
   process.env.STORE_PASS = "isolated";
-  const tran_id = id.replaceAll("-", "");
+  const tran_id = gatewayId(id);
+  assert.ok(tran_id.length <= 30);
   globalThis.fetch = async (input, init) => {
     if (String(input).startsWith("https://sandbox.sslcommerz.com/validator/"))
       return Response.json({
@@ -187,7 +192,15 @@ try {
   await call("slots", op, {}, 403);
   await call("application", op, {
     department: "Cardiology",
-    license: "data:image/png;base64,AAAA",
+    license:
+      "data:image/png;base64," +
+      (
+        await sharp({
+          create: { width: 10, height: 10, channels: 3, background: "white" },
+        })
+          .png()
+          .toBuffer()
+      ).toString("base64"),
     registration: "DEMO",
     qualifications: "MBBS",
     clinic: "Demo",

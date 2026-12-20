@@ -3,6 +3,11 @@ import { guard, check } from "./auth.js";
 import type { Express } from "express";
 import { z } from "zod";
 const host = "https://sandbox.sslcommerz.com";
+export function gatewayId(id: string) {
+  return Buffer.from(z.uuid().parse(id).replaceAll("-", ""), "hex").toString(
+    "base64url",
+  );
+}
 function credentials() {
   const { STORE_ID: store_id, STORE_PASS: store_passwd } = process.env;
   check(store_id && store_passwd, 503, "Sandbox credentials missing");
@@ -20,12 +25,15 @@ export async function settle(id: string, v: any) {
   return tx(async (session) => {
     const p = await c("payments").findOne({ id }, { session });
     check(p && Number(v.amount) === p.amount);
-    if (p.gateway) return p.status;
+    if (p.gateway) {
+      check(p.gateway === v.bank_tran_id, 409);
+      return p.status;
+    }
     const b = await c("appointments").findOne({ id }, { session });
     const ok =
       b.status === "Pending" &&
       b.expires > new Date() &&
-      v.risk_level !== "1" &&
+      [0, "0"].includes(v.risk_level) &&
       (await c("doctors").findOne(
         { id: b.doctor, active: true },
         { session },
@@ -75,7 +83,7 @@ export function gateway(a: Express) {
       ...credentials(),
       total_amount: String(b.amount),
       currency: "BDT",
-      tran_id: b.id.replaceAll("-", ""),
+      tran_id: gatewayId(b.id),
       success_url: base + "success",
       fail_url: base + "fail",
       cancel_url: base + "cancel",
@@ -121,11 +129,14 @@ export function gateway(a: Express) {
       { signal: AbortSignal.timeout(10000) },
     ).then((r) => r.json());
     check(v.tran_id === q.body.tran_id);
-    const id = z
+    const reference = z
       .string()
-      .regex(/^[a-f0-9]{32}$/)
-      .parse(v.tran_id)
+      .regex(/^[A-Za-z0-9_-]{22}$/)
+      .parse(v.tran_id);
+    const id = Buffer.from(reference, "base64url")
+      .toString("hex")
       .replace(/^(........)(....)(....)(....)(.*)$/, "$1-$2-$3-$4-$5");
+    check(gatewayId(id) === reference);
     const status = await settle(id, { ...v, tran_id: id });
     if (result === "ipn") r.json({ status });
     else

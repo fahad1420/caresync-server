@@ -1,4 +1,5 @@
-﻿import type { Express } from "express";
+﻿import { cleanImage } from "./images.js";
+import type { Express } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { guard, check } from "./auth.js";
@@ -7,18 +8,17 @@ export function assistant(a: Express) {
   a.post("/api/avatar", guard(), async (q, r) => {
     const key = process.env.IMGBB_KEY;
     check(key, 503);
-    const image = z
-      .string()
-      .max(1400000)
-      .regex(/^data:image\/(png|jpeg);base64,/)
-      .parse(q.body.image)
-      .split(",")[1];
+    const image = await cleanImage(q.body.image, 512);
     const v: any = await fetch("https://api.imgbb.com/1/upload", {
       method: "POST",
       body: new URLSearchParams({ image, key }),
       signal: AbortSignal.timeout(12000),
     }).then((r) => r.json());
-    check(v.data?.url, 502);
+    check(
+      typeof v.data?.url === "string" &&
+        v.data.url.startsWith("https://i.ibb.co/"),
+      502,
+    );
     r.json({ url: v.data.url });
   });
   a.post(

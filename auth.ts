@@ -1,4 +1,4 @@
-import jwt from "jsonwebtoken";
+﻿import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
 import { OAuth2Client } from "google-auth-library";
 import type { RequestHandler, Express } from "express";
@@ -20,7 +20,10 @@ export const guard =
     } catch {
       check(false, 401, "Sign in required");
     }
-    const u = await c("users").findOne({ id, version });
+    const u = await c("users").findOne(
+      { id, version },
+      { projection: { license: 0, hash: 0 } },
+    );
     check(u, 401, "Session expired");
     check(
       !u.suspended && (!roles.length || roles.includes(u.role)),
@@ -41,6 +44,7 @@ const name = z.string().trim().min(2).max(80),
     .refine((v) => Buffer.byteLength(v) <= 72),
   avatar = z
     .url({ protocol: /^https$/ })
+    .or(z.string().regex(/^\/[1-4]\.jpg$/))
     .or(z.literal(""))
     .default("");
 export const doctor = (u: any) => ({

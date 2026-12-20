@@ -1,3 +1,4 @@
+﻿import { cleanImage } from "./images.js";
 import { c, tx, stamp } from "./db.js";
 import { guard, check, doctor } from "./auth.js";
 import { text } from "./catalog.js";
@@ -5,7 +6,7 @@ import { z } from "zod";
 import type { Express } from "express";
 export function admin(a: Express) {
   a.post("/api/application", guard("operator"), async (q, r) => {
-    const { license, ...data } = z
+    const { license: source, ...data } = z
       .object({
         license: z
           .string()
@@ -20,6 +21,8 @@ export function admin(a: Express) {
         fee: z.coerce.number().int().positive(),
       })
       .parse(q.body);
+    const license =
+      "data:image/jpeg;base64," + (await cleanImage(source, 2000));
     const id = r.locals.u.id;
     await tx(async (session) => {
       await c("users").updateOne({ id }, { $set: { license } }, { session });
