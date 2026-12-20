@@ -1,148 +1,196 @@
-﻿import { c, tx, env } from "./db.js";
-import { guard, check } from "./auth.js";
-import type { Express } from "express";
+﻿import type { Express, RequestHandler } from "express";
+import type Stripe from "stripe";
 import { z } from "zod";
-const host = "https://sandbox.sslcommerz.com";
-export function gatewayId(id: string) {
-  return Buffer.from(z.uuid().parse(id).replaceAll("-", ""), "hex").toString(
-    "base64url",
-  );
-}
-function credentials() {
-  const { STORE_ID: store_id, STORE_PASS: store_passwd } = process.env;
-  check(store_id && store_passwd, 503, "Sandbox credentials missing");
-  return { store_id, store_passwd };
-}
-export async function settle(id: string, v: any) {
+import { guard, check } from "./auth.js";
+import { c, tx } from "./db.js";
+import { checkout, minorUnits, stripeTest } from "./checkout.js";
+import { releaseInTransaction } from "./appointments.js";
+
+const supported = new Set([
+  "checkout.session.completed",
+  "checkout.session.async_payment_succeeded",
+  "checkout.session.async_payment_failed",
+  "checkout.session.expired",
+  "payment_intent.payment_failed",
+  "payment_intent.canceled",
+]);
+async function apply(event: Stripe.Event) {
+  check(event.livemode === false, 400);
+  if (!supported.has(event.type)) return;
+  const o = event.data.object as Stripe.Checkout.Session | Stripe.PaymentIntent;
+  if (!o.metadata?.appointment) return;
+  const id = z.uuid().parse(o.metadata.appointment);
+  const intent = o.object === "payment_intent",
+    type = event.type;
   check(
-    ["VALID", "VALIDATED"].includes(v.status) &&
-      v.tran_id === id &&
-      v.currency === "BDT" &&
-      typeof v.bank_tran_id === "string" &&
-      v.bank_tran_id,
+    o.livemode === false && intent === type.startsWith("payment_intent."),
     400,
   );
-  return tx(async (session) => {
-    const p = await c("payments").findOne({ id }, { session });
-    check(p && Number(v.amount) === p.amount);
-    if (p.gateway) {
-      check(p.gateway === v.bank_tran_id, 409);
-      return p.status;
-    }
-    const b = await c("appointments").findOne({ id }, { session });
-    const ok =
-      b.status === "Pending" &&
-      b.expires > new Date() &&
-      [0, "0"].includes(v.risk_level) &&
-      (await c("doctors").findOne(
-        { id: b.doctor, active: true },
-        { session },
-      )) &&
-      (
-        await c("slots").updateOne(
-          { hold: id, start: { $gt: new Date() } },
-          { $set: { confirmed: true } },
-          { session },
-        )
-      ).modifiedCount;
-    const status = ok ? "Verified" : "Reconciliation";
-    if (ok)
-      await c("appointments").updateOne(
-        { id },
-        { $set: { status: "Confirmed", verified: true } },
-        { session },
-      );
-    await c("payments").updateOne(
-      { id },
-      { $set: { status, gateway: v.bank_tran_id, verifiedAt: new Date() } },
+  await tx(async (session) => {
+    const events = c("stripeEvents");
+    if (await events.findOne({ id: event.id }, { session })) return;
+    // Concurrent transactions contend on this payment and retry with a fresh snapshot.
+    const p = await c("payments").findOneAndUpdate(
+      { id, provider: "Stripe" },
+      { $inc: { eventRevision: 1 } },
       { session },
     );
-    return status;
+    check(p, 409, "Unknown checkout");
+    const b = await c("appointments").findOne(
+      {
+        id,
+        patient: p.patient,
+        doctor: p.doctor,
+        amount: p.amount,
+        currency: p.currency,
+      },
+      { session },
+    );
+    check(
+      b &&
+        p.appointment === id &&
+        o.currency === "bdt" &&
+        (intent ? o.amount : o.amount_total) ===
+          minorUnits(p.amount, p.currency),
+    );
+    if (!intent)
+      check(
+        o.object === "checkout.session" &&
+          o.mode === "payment" &&
+          o.client_reference_id === id &&
+          o.id === p.stripeSession,
+      );
+    const now = new Date();
+    let status = p.status;
+    if (
+      !intent &&
+      (type === "checkout.session.completed" ||
+        type === "checkout.session.async_payment_succeeded")
+    ) {
+      if (o.payment_status === "paid") {
+        const gateway =
+          typeof o.payment_intent === "string"
+            ? o.payment_intent
+            : o.payment_intent?.id;
+        check(o.status === "complete" && gateway?.startsWith("pi_"));
+        if (p.gateway) check(p.gateway === gateway, 409);
+        else {
+          const ok =
+            b.status === "Pending" &&
+            b.expires > now &&
+            (await c("doctors").findOne(
+              { id: b.doctor, active: true, verification: "Approved" },
+              { session },
+            )) &&
+            (
+              await c("slots").updateOne(
+                {
+                  id: b.slot,
+                  hold: id,
+                  doctor: b.doctor,
+                  fee: p.amount,
+                  start: { $gt: now },
+                  expires: { $gt: now },
+                  confirmed: { $ne: true },
+                },
+                { $set: { confirmed: true } },
+                { session },
+              )
+            ).modifiedCount;
+          status = ok ? "Verified" : "Reconciliation";
+          if (ok)
+            await c("appointments").updateOne(
+              { id },
+              { $set: { status: "Confirmed", verified: true } },
+              { session },
+            );
+          else if (b.status === "Pending")
+            await releaseInTransaction(id, session, "Expired");
+          await c("payments").updateOne(
+            { id },
+            {
+              $set: { gateway, status, verifiedAt: now },
+              $unset: { closePending: "" },
+            },
+            { session },
+          );
+        }
+      }
+    } else if (!p.gateway && b.status === "Pending") {
+      if (type === "payment_intent.payment_failed") {
+        // A declined card can be retried in the same Checkout session.
+        status = "Failed";
+        await c("payments").updateOne(
+          { id },
+          { $set: { status, failedAt: now } },
+          { session },
+        );
+      } else {
+        status =
+          type === "checkout.session.expired"
+            ? "Expired"
+            : intent
+              ? "Cancelled"
+              : "Failed";
+        await releaseInTransaction(id, session, status);
+      }
+    }
+    await events.insertOne(
+      { id: event.id, appointment: id, type, status, createdAt: now },
+      { session },
+    );
   });
 }
+export const webhook: RequestHandler = async (q, r) => {
+  const stripe = stripeTest();
+  let event: Stripe.Event;
+  try {
+    event = stripe.webhooks.constructEvent(
+      q.body,
+      q.header("stripe-signature") || "",
+      process.env.STRIPE_WEBHOOK_SECRET!,
+    );
+  } catch {
+    check(false, 400, "Invalid Stripe signature");
+  }
+  await apply(event);
+  r.json({ received: true });
+};
 export function gateway(a: Express) {
   a.get("/api/payments", guard("user", "admin"), async (_, r) => {
     const u = r.locals.u;
     r.json(
       await c("payments")
         .find(u.role === "user" ? { patient: u.id } : {})
+        .sort({ createdAt: -1 })
+        .toArray(),
+    );
+  });
+  a.get("/api/payments/:id", guard("user"), async (q, r) => {
+    const p = await c("payments").findOne({
+      id: z.uuid().parse(q.params.id),
+      patient: r.locals.u.id,
+    });
+    check(p, 404);
+    r.json({
+      id: p.id,
+      status: p.status,
+      amount: p.amount,
+      currency: p.currency,
+    });
+  });
+  a.get("/api/admin/stripe-events/:id", guard("admin"), async (q, r) => {
+    r.json(
+      await c("stripeEvents")
+        .find({ appointment: z.uuid().parse(q.params.id) })
+        .sort({ createdAt: -1 })
         .toArray(),
     );
   });
   a.post("/api/pay/:id", guard("user"), async (q, r) => {
-    const u = r.locals.u,
-      b = await c("appointments").findOne({
-        id: q.params.id,
-        patient: u.id,
-        status: "Pending",
-        expires: { $gt: new Date() },
-      });
-    check(b, 409);
-    const base = env.API + "/api/callback/";
-    const body = new URLSearchParams({
-      ...credentials(),
-      total_amount: String(b.amount),
-      currency: "BDT",
-      tran_id: gatewayId(b.id),
-      success_url: base + "success",
-      fail_url: base + "fail",
-      cancel_url: base + "cancel",
-      ipn_url: base + "ipn",
-      cus_name: u.name,
-      cus_email: u.email,
-      cus_add1: "Dhaka",
-      cus_city: "Dhaka",
-      cus_country: "Bangladesh",
-      cus_phone: u.phone || "",
-      shipping_method: "NO",
-      product_name: "Consultation",
-      product_category: "Service",
-      product_profile: "non-physical-goods",
-    });
-    const v: any = await fetch(host + "/gwprocess/v4/api.php", {
-      method: "POST",
-      body,
-      signal: AbortSignal.timeout(12000),
-    }).then((r) => r.json());
-    check(
-      v.GatewayPageURL && new URL(v.GatewayPageURL).origin === host,
-      502,
-      "Checkout unavailable. Check your profile phone and sandbox settings",
-    );
-    r.json({ url: v.GatewayPageURL });
-  });
-  a.post("/api/callback/:result", async (q, r) => {
-    const result = z
-      .enum(["success", "fail", "cancel", "ipn"])
-      .parse(q.params.result);
-    if (result === "cancel" || result === "fail") {
-      r.redirect(303, env.WEB + "/payment/" + result);
-      return;
-    }
-    const params = new URLSearchParams({
-      ...credentials(),
-      val_id: z.string().min(1).parse(q.body.val_id),
-      format: "json",
-    });
-    const v: any = await fetch(
-      host + "/validator/api/validationserverAPI.php?" + params,
-      { signal: AbortSignal.timeout(10000) },
-    ).then((r) => r.json());
-    check(v.tran_id === q.body.tran_id);
-    const reference = z
-      .string()
-      .regex(/^[A-Za-z0-9_-]{22}$/)
-      .parse(v.tran_id);
-    const id = Buffer.from(reference, "base64url")
-      .toString("hex")
-      .replace(/^(........)(....)(....)(....)(.*)$/, "$1-$2-$3-$4-$5");
-    check(gatewayId(id) === reference);
-    const status = await settle(id, { ...v, tran_id: id });
-    if (result === "ipn") r.json({ status });
-    else
-      r.redirect(
-        303,
-        env.WEB + "/payment/" + (status === "Verified" ? "success" : "fail"),
-      );
+    z.object({})
+      .strict()
+      .parse(q.body ?? {});
+    r.json(await checkout(z.uuid().parse(q.params.id), r.locals.u.id));
   });
 }

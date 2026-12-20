@@ -9,7 +9,7 @@ import { slots } from "./slots.js";
 import { appointments, expire } from "./appointments.js";
 import { admin } from "./admin.js";
 import { catalog } from "./catalog.js";
-import { gateway } from "./gateway.js";
+import { gateway, webhook } from "./gateway.js";
 import { analytics } from "./analytics.js";
 import { documents } from "./documents.js";
 import { assistant } from "./assistant.js";
@@ -18,20 +18,16 @@ import { video } from "./video.js";
 await setup();
 const a = express();
 a.set("trust proxy", 1);
-a.use(
-  helmet(),
-  cookieParser(),
-  rateLimit({ limit: 250, windowMs: 60000 }),
-  express.json({ limit: "2mb" }),
-  express.urlencoded({ extended: false }),
+a.use(helmet(), cookieParser(), rateLimit({ limit: 250, windowMs: 60000 }));
+a.post(
+  "/api/stripe/webhook",
+  express.raw({ type: "application/json", limit: "256kb" }),
+  webhook,
 );
+a.use(express.json({ limit: "2mb" }), express.urlencoded({ extended: false }));
 a.use((q, r, next) => {
   r.set("Cache-Control", "private, no-store");
-  if (
-    q.method !== "GET" &&
-    !q.path.startsWith("/api/callback/") &&
-    q.headers.origin !== env.WEB
-  ) {
+  if (q.method !== "GET" && q.headers.origin !== env.WEB) {
     r.sendStatus(403);
     return;
   }

@@ -14,7 +14,7 @@ const { cluster, server } = await import("./demo.js");
 const { cleanImage } = await import("./images.js");
 await assert.rejects(cleanImage("data:image/png;base64,AAAA", 512));
 const { client } = await import("./db.js");
-const { settle, gatewayId } = await import("./gateway.js");
+const { stripeTest, minorUnits } = await import("./checkout.js");
 async function call(path: string, cookie = "", data?: any, status = 200) {
   const r = await fetch(process.env.API + "/api/" + path, {
     headers: { origin, cookie, "content-type": "application/json" },
@@ -69,51 +69,125 @@ try {
     ...Array(7).fill(409),
   ]);
   const { id }: any = await attempts.find((x) => x.ok)!.json();
-  const v = {
-    tran_id: id,
-    status: "VALID",
-    currency: "BDT",
-    bank_tran_id: "synthetic",
-    risk_level: 0,
-    amount: slot.fee,
-  };
-  await assert.rejects(settle(id, { ...v, amount: 1 }));
-  const nativeFetch = globalThis.fetch;
-  process.env.STORE_ID = "isolated";
-  process.env.STORE_PASS = "isolated";
-  const tran_id = gatewayId(id);
-  assert.ok(tran_id.length <= 30);
-  globalThis.fetch = async (input, init) => {
-    if (String(input).startsWith("https://sandbox.sslcommerz.com/validator/"))
-      return Response.json({
-        ...v,
-        tran_id,
-        amount: String(input).includes("val_id=wrong") ? 1 : v.amount,
-      });
-    return nativeFetch(input, init);
-  };
-  try {
-    const callback = (result: string, val_id = "demo") =>
-      fetch(process.env.API + "/api/callback/" + result, {
+  assert.equal(minorUnits(700, "BDT"), 70000);
+  assert.throws(() => minorUnits(2.5, "BDT"));
+  assert.throws(() => minorUnits(400, "USD"));
+  process.env.STRIPE_WEBHOOK_SECRET = "whsec_" + crypto.randomUUID();
+  process.env.STRIPE_SECRET_KEY = "sk_live_invalid";
+  assert.throws(() => stripeTest());
+  process.env.STRIPE_SECRET_KEY = "sk_test_" + crypto.randomUUID();
+  const sdk = stripeTest(),
+    sessions = new Map<string, any>(),
+    keys = new Set<string>();
+  Object.assign(sdk.checkout.sessions, {
+    create: async (params: any, opts: any) => {
+      const booking = params.client_reference_id;
+      assert.equal(opts.idempotencyKey, "caresync-checkout-" + booking);
+      keys.add(opts.idempotencyKey);
+      assert.equal(params.line_items[0].price_data.currency, "bdt");
+      assert.deepEqual(params.metadata, { appointment: booking });
+      assert.deepEqual(params.payment_intent_data.metadata, params.metadata);
+      const sid = "cs_test_" + booking;
+      const s = {
+        id: sid,
+        object: "checkout.session",
+        client_reference_id: booking,
+        mode: "payment",
+        metadata: params.metadata,
+        livemode: false,
+        currency: "bdt",
+        amount_total: params.line_items[0].price_data.unit_amount,
+        status: "open",
+        url: "https://checkout.stripe.com/c/pay/" + sid,
+      };
+      sessions.set(sid, s);
+      return s;
+    },
+    retrieve: async (sid: string) => sessions.get(sid),
+    expire: async (sid: string) => {
+      const s = sessions.get(sid);
+      s.status = "expired";
+      return s;
+    },
+  });
+  const send = async (
+    type: string,
+    object: any,
+    eventId = crypto.randomUUID(),
+    bad = false,
+    live = false,
+  ) => {
+    const payload = JSON.stringify({
+      id: eventId,
+      type,
+      livemode: live,
+      data: { object },
+    });
+    const signature = sdk.webhooks.generateTestHeaderString({
+      payload,
+      secret: process.env.STRIPE_WEBHOOK_SECRET!,
+    });
+    return (
+      await fetch(process.env.API + "/api/stripe/webhook", {
         method: "POST",
-        body: new URLSearchParams({ tran_id, val_id }),
-        redirect: "manual",
-      });
-    for (const result of ["fail", "cancel"])
-      assert.equal(
-        (await callback(result)).headers.get("location"),
-        origin + "/payment/" + result,
-      );
-    assert.equal((await callback("success", "wrong")).status, 400);
-    const [success, ipn] = await Promise.all([
-      callback("success"),
-      callback("ipn"),
-    ]);
-    assert.equal(success.headers.get("location"), origin + "/payment/success");
-    assert.equal(ipn.status, 200);
-  } finally {
-    globalThis.fetch = nativeFetch;
-  }
+        headers: {
+          "stripe-signature": signature,
+          "content-type": "application/json",
+        },
+        body: bad ? payload + " " : payload,
+      })
+    ).status;
+  };
+  const paid = (booking: string) => ({
+    ...sessions.get("cs_test_" + booking),
+    status: "complete",
+    payment_status: "paid",
+    payment_intent: "pi_" + booking,
+  });
+  await call("pay/" + id, p, { amount: 1 }, 400);
+  await call("pay/" + id, d, {}, 403);
+  await Promise.all([call("pay/" + id, p, {}), call("pay/" + id, p, {})]);
+  await call("pay/" + id, p, {});
+  assert.equal(keys.size, 1);
+  const v = paid(id),
+    success = "checkout.session.completed";
+  assert.equal(v.amount_total, slot.fee * 100);
+  assert.equal(await send(success, v, undefined, true), 400);
+  assert.equal(await send(success, v, undefined, false, true), 400);
+  for (const change of [
+    { amount_total: 1 },
+    { currency: "usd" },
+    { id: "cs_test_wrong" },
+    { livemode: true },
+  ])
+    assert.equal(await send(success, { ...v, ...change }), 400);
+  const intent = {
+    object: "payment_intent",
+    id: v.payment_intent,
+    amount: v.amount_total,
+    currency: "bdt",
+    livemode: false,
+    metadata: v.metadata,
+  };
+  assert.equal(await send("payment_intent.payment_failed", intent), 200);
+  const status = async (key: string) =>
+    ((await (await call("payments/" + key, p)).json()) as any).status;
+  assert.equal(await status(id), "Failed");
+  await call("pay/" + id, p, {});
+  const eventId = crypto.randomUUID();
+  assert.deepEqual(
+    await Promise.all([send(success, v, eventId), send(success, v, eventId)]),
+    [200, 200],
+  );
+  assert.equal(await send(success, v), 200);
+  assert.equal(await send("payment_intent.payment_failed", intent), 200);
+  assert.equal(await status(id), "Verified");
+  const events: any = await (
+    await call("admin/stripe-events/" + id, admin)
+  ).json();
+  assert.equal(events.filter((x: any) => x.id === eventId).length, 1);
+  await call("admin/stripe-events/" + id, p, undefined, 403);
+  await call("pay/" + id, p, {}, 409);
   const stats: any = await (await call("analytics/operator", d)).json();
   assert.equal(stats.revenue, slot.fee);
   assert.equal(stats.total, 1);
@@ -123,7 +197,10 @@ try {
   const b: any = await (
     await call("appointments", p, { slot: second.id })
   ).json();
+  await call("pay/" + b.id, p, {});
   await call("appointments/" + b.id, p, {});
+  assert.equal(await status(b.id), "Cancelled");
+  assert.equal(sessions.get("cs_test_" + b.id).status, "expired");
   await call("saved", p, { doctor: slot.doctor });
   await call("saved", p, { doctor: slot.doctor });
   assert.equal(((await (await call("saved", p)).json()) as any[]).length, 1);
@@ -173,10 +250,45 @@ try {
   await call("consult/" + id, p, { kind: "rating", rating: 4 });
   await call(video, p, peer, 403);
   await call("pdf/notes/" + id, p);
+  async function bookAgain() {
+    const booking: any = await (
+      await call("appointments", p, { slot: second.id })
+    ).json();
+    await call("pay/" + booking.id, p, {});
+    return booking.id;
+  }
+  const again = await bookAgain();
+  assert.equal(await send(success, paid(b.id)), 200);
+  assert.equal(await status(b.id), "Reconciliation");
+  assert.equal(await status(again), "Pending");
   assert.equal(
-    await settle(b.id, { ...v, tran_id: b.id, bank_tran_id: "late" }),
-    "Reconciliation",
+    await send("checkout.session.expired", {
+      ...paid(again),
+      status: "expired",
+      payment_status: "unpaid",
+    }),
+    200,
   );
+  assert.equal(await status(again), "Expired");
+  const timed = await bookAgain();
+  await client
+    .db()
+    .collection("appointments")
+    .updateOne({ id: timed }, { $set: { expires: new Date(0) } });
+  await (await import("./appointments.js")).expire();
+  assert.equal(await status(timed), "Expired");
+  assert.equal(sessions.get("cs_test_" + timed).status, "expired");
+  const retry = await bookAgain();
+  await call("pay/" + retry, other, {}, 409);
+  await call("payments/" + retry, other, undefined, 404);
+  assert.equal(
+    await send("checkout.session.async_payment_failed", {
+      ...paid(retry),
+      payment_status: "unpaid",
+    }),
+    200,
+  );
+  assert.equal(await status(retry), "Failed");
   const op = (
     await call("auth/register", "", {
       name: "New doctor",

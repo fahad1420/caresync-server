@@ -1,30 +1,51 @@
-import { c, stamp, tx } from "./db.js";
+﻿import { c, stamp, tx } from "./db.js";
 import { guard, check } from "./auth.js";
 import { available } from "./catalog.js";
 import { z } from "zod";
 import type { Express } from "express";
+import type { ClientSession } from "mongodb";
+import { closeSession } from "./checkout.js";
+export async function releaseInTransaction(
+  id: string,
+  session: ClientSession,
+  status: string,
+  patient?: string,
+) {
+  const b = await c("appointments").findOneAndUpdate(
+    { id, status: "Pending", ...(patient ? { patient } : {}) },
+    { $set: { status: "Cancelled" } },
+    { session },
+  );
+  if (!b) {
+    check(!patient, 409);
+    return;
+  }
+  await c("slots").updateOne(
+    { hold: id, confirmed: { $ne: true } },
+    { $unset: { hold: "", expires: "" } },
+    { session },
+  );
+  await c("payments").updateOne(
+    { id, status: { $in: ["Pending", "Failed"] } },
+    { $set: { status, closedAt: new Date() } },
+    { session },
+  );
+  await c("payments").updateOne(
+    { id, stripeSession: { $exists: true }, gateway: { $exists: false } },
+    { $set: { closePending: true } },
+    { session },
+  );
+}
 export async function release(id: string, patient?: string) {
-  await tx(async (session) => {
-    const b = await c("appointments").findOneAndUpdate(
-      { id, status: "Pending", ...(patient ? { patient } : {}) },
-      { $set: { status: "Cancelled" } },
-      { session },
-    );
-    if (!b) {
-      check(!patient, 409);
-      return;
-    }
-    await c("slots").updateOne(
-      { hold: id },
-      { $unset: { hold: "", expires: "" } },
-      { session },
-    );
-    await c("payments").updateOne(
-      { id, status: "Pending" },
-      { $set: { status: "Cancelled" } },
-      { session },
-    );
-  });
+  await tx((session) =>
+    releaseInTransaction(
+      id,
+      session,
+      patient ? "Cancelled" : "Expired",
+      patient,
+    ),
+  );
+  if (patient) await closeSession(id);
 }
 export async function expire() {
   for (const id of await c("appointments").distinct("id", {
@@ -32,6 +53,8 @@ export async function expire() {
     expires: { $lte: new Date() },
   }))
     await release(id);
+  for (const id of await c("payments").distinct("id", { closePending: true }))
+    await closeSession(id);
 }
 export function appointments(a: Express) {
   a.get("/api/appointments", guard(), async (_, r) => {

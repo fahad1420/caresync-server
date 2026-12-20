@@ -46,6 +46,7 @@ export async function setup() {
     slots: "doctor start end fee",
     appointments: "patient doctor slot status",
     payments: "patient doctor amount status",
+    stripeEvents: "appointment type status",
     reviews: "doctor patient rating",
     prescriptions: "appointment patient doctor",
     consultationNotes: "appointment patient doctor",
@@ -80,6 +81,11 @@ export async function setup() {
     { gateway: 1 },
     { unique: true, sparse: true },
   );
+  await c("payments").createIndex(
+    { stripeSession: 1 },
+    { unique: true, sparse: true },
+  );
+  await c("stripeEvents").createIndex({ appointment: 1, createdAt: -1 });
   await c("messages").createIndex({ appointment: 1, createdAt: -1 });
   await c("savedSpecialists").createIndex(
     { patient: 1, doctor: 1 },
