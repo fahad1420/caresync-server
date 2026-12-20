@@ -15,8 +15,24 @@ export function documents(a: Express) {
     const p = await c("payments").findOne({ id, status: "Verified" });
     check(p, 409);
     r.type("application/pdf").attachment("CareSync-" + id + ".pdf");
-    const doc = new PDF({ margin: 55 });
+    const doc = new PDF({
+      margin: 55,
+      info: {
+        Title: invoice
+          ? "CareSync payment receipt"
+          : "CareSync consultation summary",
+      },
+    });
     doc.pipe(r);
+    const dhaka = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Dhaka",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    doc.rect(0, 0, 612, 10).fill("#0f766e");
     doc
       .fillColor("#0f766e")
       .fontSize(26)
@@ -29,15 +45,30 @@ export function documents(a: Express) {
       .fontSize(12)
       .text("Reference   " + id)
       .moveDown()
-      .text(b.doctorName + "   /   " + b.registration)
-      .text(b.start.toISOString() + "   /   " + b.mode)
+      .font("Helvetica-Bold")
+      .text(b.doctorName)
+      .font("Helvetica")
+      .text("Registration: " + b.registration)
+      .text(dhaka.format(b.start) + " Dhaka   /   " + b.mode)
       .moveDown();
     if (invoice)
       doc
         .text("Consultation fee     BDT " + b.amount)
+        .font("Helvetica-Bold")
+        .fillColor("#0f766e")
         .text("Total paid     BDT " + p.amount)
         .moveDown()
-        .text("Verified sandbox transaction   " + p.gateway);
+        .font("Helvetica")
+        .fillColor("#0f172a")
+        .text("Verified sandbox transaction   " + p.gateway)
+        .text(
+          p.verifiedAt
+            ? "Paid on " + dhaka.format(p.verifiedAt) + " Dhaka"
+            : "",
+        )
+        .moveDown()
+        .fontSize(10)
+        .text("Demo receipt. No real money was transferred.");
     else
       doc
         .text("Notes")

@@ -227,9 +227,37 @@ try {
   const stats: any = await (await call("analytics/operator", d)).json();
   assert.equal(stats.revenue, slot.fee);
   assert.equal(stats.total, 1);
-  assert.ok(
-    (await (await call("pdf/invoice/" + id, p)).arrayBuffer()).byteLength > 500,
-  );
+  assert.equal(stats.monthly[0].appointments, 1);
+  assert.equal(stats.monthly[0].revenue, slot.fee);
+  const receipt = await call("pdf/invoice/" + id, p);
+  assert.match(receipt.headers.get("content-type") || "", /application\/pdf/);
+  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const task = getDocument({
+    data: new Uint8Array(await receipt.arrayBuffer()),
+    useSystemFonts: true,
+  });
+  try {
+    const pdf = await task.promise;
+    const page = await pdf.getPage(1);
+    const copy = (await page.getTextContent()).items
+      .map((item) => ("str" in item ? item.str : ""))
+      .join(" ")
+      .replace(/\s+/g, " ");
+    for (const expected of [
+      id,
+      slot.doctorName,
+      "Registration: DEMO-002",
+      slot.mode,
+      "Consultation fee BDT " + slot.fee,
+      "Total paid BDT " + slot.fee,
+      "Verified sandbox transaction",
+      "pi_" + id,
+      "Paid on",
+    ])
+      assert.ok(copy.includes(expected), "Missing invoice field: " + expected);
+  } finally {
+    await task.destroy();
+  }
   const b: any = await (
     await call("appointments", p, { slot: second.id })
   ).json();
@@ -334,6 +362,7 @@ try {
     notes: "Example",
   });
   await call("consult/" + id, p, { kind: "rating", rating: 4 });
+  assert.equal((await (await call("analytics/operator", d)).json()).rating, 4);
   await call(video, p, peer, 403);
   await call("pdf/notes/" + id, p);
   async function bookAgain() {
