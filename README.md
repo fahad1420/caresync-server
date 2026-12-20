@@ -28,7 +28,7 @@ Next App Router with Tailwind, React Query, Sonner, Motion, Lucide and Recharts 
 | GET | me, admin/overview, analytics/operator, analytics/admin | Identity and authorized reports |
 | POST | contact, profile, application, avatar, admin/manage | Tickets, settings and moderation |
 | GET or POST | appointments, slots, saved, consult/:id | Role-filtered lists and changes |
-| POST | appointments/:id, pay/:id, callback/:result | Visit transitions and SSLCommerz |
+| POST | appointments/:id, pay/:id, stripe/webhook | Visit transitions, test Checkout and signed Stripe events |
 | GET | payments, pdf/invoice/:id, pdf/notes/:id | Transactions and authorized documents |
 | POST | chat | Send messages array with consent true |
 
@@ -36,11 +36,11 @@ Next App Router with Tailwind, React Query, Sonner, Motion, Lucide and Recharts 
 
 Run npm run lint and npm run build in each project. Run npm test in the server for isolated integration checks and npm test in the client after building both for browser checks. The browser suite uses Edge by default. Set BROWSER_CHANNEL to chrome for Chrome. Leave test ports 3310, 4410 and 4197 free. The client test builds into .next-test and starts two headless browser contexts using synthetic media.
 
-Server test.ts exercises analytics.ts aggregation, slots.ts and appointments.ts transactional races, auth.ts role gates and catalog.ts compound pagination. Payment assertions use synthetic gateway validation objects. UI coverage is narrower than API coverage.
+Server test.ts exercises analytics.ts aggregation, slots.ts and appointments.ts transactional races, auth.ts role gates and catalog.ts compound pagination. Payment assertions use signed synthetic Stripe events. UI coverage is narrower than API coverage.
 
 ## Deployment
 
-Live URL and public repository links are unavailable. For an authorized synthetic deployment use Render with npm ci --include=dev followed by npm run build and npm start. Configure Atlas network access, WEB as the exact Vercel origin, API as the public Render origin and JWT_SECRET. Use Vercel's Next preset with API set before building. Avoid trailing slashes. Set GOOGLE_ID and NEXT_PUBLIC_GOOGLE_ID to the same web client ID and authorize the frontend origin. Keep IMGBB_KEY, GEMINI_KEY, GEMINI_MODEL, STORE_ID and STORE_PASS on Render only. Allow SSLCommerz callback routes for success, fail, cancel and ipn. Check /api/health after cold starts. Verify cookies and callbacks before sharing.
+Live URL and public repository links are unavailable. For an authorized synthetic deployment use Render with npm ci --include=dev followed by npm run build and npm start. Configure Atlas network access, WEB as the exact Vercel origin, API as the public Render origin and JWT_SECRET. Use Vercel's Next preset with API set before building. Avoid trailing slashes. Set GOOGLE_ID and NEXT_PUBLIC_GOOGLE_ID to the same web client ID and authorize the frontend origin. Keep IMGBB_KEY, GEMINI_KEY, GEMINI_MODEL, STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET on Render only. Register the sandbox webhook described below. Check /api/health after cold starts. Verify cookies and callbacks before sharing.
 
 This is a demonstration. Do not use real patient information or credentials. Online visits support appointment-scoped WebRTC and text. Join after the doctor starts a verified online appointment. Closing the visit stops local media. Use a single backend instance for ephemeral signaling. NEXT_PUBLIC_STUN_URL optionally supplies a public STUN URL at build time. Host-only candidates may fail across networks. No TURN relay is bundled. Live provider behavior, deployment and regulatory readiness remain unverified.
 
@@ -50,3 +50,27 @@ For assignment hosting use a dedicated Atlas SRV database named caresync_demo. R
 
 Vercel needs API at build time. After deployment run npm run verify:deployment -- https://YOUR-VERCEL-ORIGIN in the client for read-only public route and anonymous permission checks. Test authenticated workflows separately using synthetic data. Never share real credentials or medical records.
 For local Atlas DNS TXT timeouts only, set MONGO_ATLAS_HOSTS to the comma-separated host:27017 entries from the Atlas standard connection string. Keep MONGO_URI in SRV format. This optional local fallback uses TLS and admin authentication. Refresh the host list after topology changes. Render uses SRV directly.
+
+## Stripe Checkout in test mode
+
+CareSync redirects patients to Stripe-hosted Checkout. No publishable key, Stripe.js, client-side amount or card data is required. Use a separate sandbox with synthetic data. Never activate live payments.
+
+1. In the [Stripe Dashboard](https://dashboard.stripe.com/test/apikeys) select your sandbox or test mode and open API keys. Save the secret starting with `sk_test_` as `STRIPE_SECRET_KEY` in the server's ignored .env. The app rejects live keys. Do not paste keys into chat, source files, frontend variables or screenshots.
+2. [Install the official Stripe CLI](https://docs.stripe.com/stripe-cli/install). Run `stripe login` and authorize the same sandbox. Keep this command running in a separate terminal.
+
+```powershell
+stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired,payment_intent.payment_failed,payment_intent.canceled --forward-to http://localhost:4000/api/stripe/webhook
+```
+
+3. Set server `STRIPE_WEBHOOK_SECRET` to the listener's signing secret starting with `whsec_`. Set WEB=http://localhost:3000. Run `npm run build`, `npm run verify:stripe`, then restart the server with `npm start`. This checks the account country and BDT support without creating a charge. Use the persistent database only for authorized demo visits. For disposable testing use `npm run demo` instead. Restart Next with a fresh build.
+4. Sign in as a patient, reserve an available slot, and finish within ten minutes. Use [Stripe test cards](https://docs.stripe.com/testing) only. Try 4242 4242 4242 4242 with a future expiry and a test CVC for success or 4000 0000 0000 0002 for a decline. The CLI must receive an actual booking's event. Generic CLI fixtures lack the appointment reference.
+5. Check webhook 200, one confirmed appointment, verified receipt, doctor earnings and admin event history. Retry a declined attempt in the same session. Returning from Stripe preserves the hold until the patient explicitly confirms cancellation or the hold expires. Confirm release and retry using a different test slot.
+6. For hosted testing register the six snapshot events above at `https://YOUR-RENDER-HOST/api/stripe/webhook` in the sandbox. Match the installed SDK API version and use the endpoint's own signing secret on Render. The local CLI signing secret belongs only on localhost. Do not put Stripe credentials in Vercel.
+
+### Payment invariants
+
+POST /api/pay/:id accepts an empty object from the owning patient. The server checks the appointment, hold, verified doctor, fee and currency. Existing whole BDT values stay unchanged. Stripe receives integer minor units (700 BDT becomes 70000). [Currency support and minimums](https://docs.stripe.com/currencies) depend on account country and settlement currency. No fallback conversion is performed.
+
+Checkout uses one idempotency key per booking. A signed, test-mode, paid Checkout event with matching session, appointment, currency and amount is required for settlement. GET /api/payments/:id returns the patient's authoritative status. GET /api/admin/stripe-events/:id gives administrators the event trail. Browser return URLs never authorize payment. Declines can be retried. CareSync's ten-minute hold is shorter than Stripe's native minimum expiry, so the server requests session expiration on release and retries on the 30-second sweep. A late payment is flagged Reconciliation for manual review and excluded from earnings. The service must be awake for timely cleanup. Historical receipts remain available.
+
+The server integration suite uses mocked Checkout transport and Stripe SDK signatures with synthetic secrets. The client suite verifies that a forged success return cannot produce a receipt. Neither suite performs a real payment or establishes sandbox account eligibility.
