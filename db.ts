@@ -1,4 +1,5 @@
-﻿import { MongoClient, type ClientSession } from "mongodb";
+﻿import { connectionUri } from "./atlas.js";
+import { MongoClient, type ClientSession } from "mongodb";
 import { z } from "zod";
 export const env = z
   .object({
@@ -25,7 +26,7 @@ if (process.env.RENDER === "true") {
 }
 function connect() {
   try {
-    return new MongoClient(env.MONGO_URI);
+    return new MongoClient(connectionUri(env.MONGO_URI));
   } catch {
     throw Error("Invalid MongoDB connection settings");
   }

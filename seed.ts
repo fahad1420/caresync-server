@@ -8,6 +8,18 @@ export async function seed() {
     !process.env.DEMO_PASSWORD
   )
     throw Error("Isolated _demo database and both passwords required");
+  for (const password of [
+    process.env.ADMIN_PASSWORD,
+    process.env.DEMO_PASSWORD,
+  ]) {
+    if (
+      password.length < 6 ||
+      Buffer.byteLength(password) > 72 ||
+      !/[A-Z]/.test(password) ||
+      !/[a-z]/.test(password)
+    )
+      throw Error("Seed passwords must meet the login requirements");
+  }
   await setup();
   const hash = await bcrypt.hash(process.env.DEMO_PASSWORD, 12);
   for (const [i, name] of [

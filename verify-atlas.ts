@@ -1,4 +1,5 @@
-﻿import { MongoClient } from "mongodb";
+﻿import { connectionUri } from "./atlas.js";
+import { MongoClient } from "mongodb";
 const uri = process.env.MONGO_URI || "";
 if (
   !URL.canParse(uri) ||
@@ -14,7 +15,9 @@ if (
 const id = crypto.randomUUID();
 function open() {
   try {
-    return new MongoClient(uri, { serverSelectionTimeoutMS: 10000 });
+    return new MongoClient(connectionUri(uri), {
+      serverSelectionTimeoutMS: 10000,
+    });
   } catch {
     console.error("Invalid Atlas connection settings");
     process.exit(1);
