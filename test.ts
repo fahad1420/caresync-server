@@ -149,7 +149,14 @@ try {
   await call("pdf/invoice/" + id, other, undefined, 404);
   await call("consult/" + id, other, undefined, 403);
   await call("consult/" + id, p, { kind: "history", body: "Demo history" });
+  const video = "video/" + id,
+    peer = { id: crypto.randomUUID() };
+  await call(video, p, peer, 403);
   await call("appointments/" + id, d, { status: "In-Progress" });
+  await call(video, other, peer, 403);
+  await call(video, p, peer);
+  await call(video, p, { id: crypto.randomUUID() }, 409);
+  await call(video, p, { ...peer, leave: true });
   await call("consult/" + id, p, { kind: "message", body: "Demo message" });
   const room: any = await (await call("consult/" + id, d)).json();
   assert.equal(room.history, "Demo history");
@@ -159,6 +166,7 @@ try {
     notes: "Example",
   });
   await call("consult/" + id, p, { kind: "rating", rating: 4 });
+  await call(video, p, peer, 403);
   await call("pdf/notes/" + id, p);
   assert.equal(
     await settle(b.id, { ...v, tran_id: b.id, bank_tran_id: "late" }),
