@@ -4,7 +4,9 @@ Express and TypeScript service for specialist discovery, reservations, sandbox b
 
 ## Submission status
 
-Public website and source URLs await verified deployment. Only synthetic data and Stripe test mode are supported. The three sign-ins below use passwords chosen when the isolated database is first provisioned. Use the private submission sheet for evaluator passwords. Never publish credentials for an existing database.
+[CareSync frontend](https://caresync-specialists.vercel.app) · [Client repository](https://github.com/fahad1420/caresync-client) · [Server repository](https://github.com/fahad1420/caresync-server)
+
+The Vercel site serves the frontend. Check [API health](https://caresync-specialists-api.onrender.com/api/health) before using database-backed workflows. Only synthetic data and Stripe test mode are supported. The three sign-ins below use passwords chosen when the isolated database is first provisioned. Use the private submission sheet for evaluator passwords. Never publish credentials for an existing database.
 
 ## Assignment workflows
 
@@ -51,7 +53,7 @@ Server test.ts exercises analytics.ts aggregation, slots.ts and appointments.ts 
 
 ## Deployment
 
-Live URL and public repository links are unavailable. For an authorized synthetic deployment use Render with npm ci --include=dev followed by npm run build and npm start. Configure Atlas network access, WEB as the exact Vercel origin, API as the public Render origin and JWT_SECRET. Use Vercel's Next preset with API set before building. Avoid trailing slashes. Set GOOGLE_ID and NEXT_PUBLIC_GOOGLE_ID to the same web client ID and authorize the frontend origin. Keep IMGBB_KEY, GEMINI_KEY, GEMINI_MODEL, STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET on Render only. Register the sandbox webhook described below. Check /api/health after cold starts. Verify cookies and callbacks before sharing.
+For an authorized synthetic deployment use Render with npm ci --include=dev followed by npm run build and npm start. Configure Atlas network access, WEB as the exact Vercel origin, API as the public Render origin and JWT_SECRET. Use Vercel's Next preset with API set before building. Avoid trailing slashes. Set GOOGLE_ID and NEXT_PUBLIC_GOOGLE_ID to the same web client ID and authorize the frontend origin. Keep IMGBB_KEY, GEMINI_KEY, GEMINI_MODEL, STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET on Render only. Register the sandbox webhook described below. Check /api/health after cold starts. Verify cookies and callbacks before sharing.
 
 This is a demonstration. Do not use real patient information or credentials. Online visits support appointment-scoped WebRTC and text. Join after the doctor starts a verified online appointment. Closing the visit stops local media. Use a single backend instance for ephemeral signaling. NEXT_PUBLIC_STUN_URL optionally supplies a public STUN URL at build time. Host-only candidates may fail across networks. No TURN relay is bundled. Live provider behavior, deployment and regulatory readiness remain unverified.
 
