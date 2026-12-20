@@ -3,3 +3,8 @@ node_modules/
 !.env.example
 .next/
 dist/
+*.pem
+*.key
+*.pfx
+*.log
+.npmrc

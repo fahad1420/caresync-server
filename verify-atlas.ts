@@ -1,6 +1,7 @@
 ﻿import { MongoClient } from "mongodb";
 const uri = process.env.MONGO_URI || "";
 if (
+  !URL.canParse(uri) ||
   !uri.startsWith("mongodb+srv://") ||
   !new URL(uri).hostname.endsWith(".mongodb.net") ||
   new URL(uri).pathname != "/caresync_demo"
@@ -11,7 +12,14 @@ if (
   process.exit(1);
 }
 const id = crypto.randomUUID();
-const open = () => new MongoClient(uri, { serverSelectionTimeoutMS: 10000 });
+function open() {
+  try {
+    return new MongoClient(uri, { serverSelectionTimeoutMS: 10000 });
+  } catch {
+    console.error("Invalid Atlas connection settings");
+    process.exit(1);
+  }
+}
 const writer = open(),
   reader = open();
 try {

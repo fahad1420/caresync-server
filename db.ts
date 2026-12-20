@@ -1,4 +1,4 @@
-import { MongoClient, type ClientSession } from "mongodb";
+﻿import { MongoClient, type ClientSession } from "mongodb";
 import { z } from "zod";
 export const env = z
   .object({
@@ -8,7 +8,29 @@ export const env = z
     API: z.url(),
   })
   .parse(process.env);
-export const client = new MongoClient(env.MONGO_URI),
+if (process.env.RENDER === "true") {
+  if (
+    !env.MONGO_URI.startsWith("mongodb+srv://") ||
+    !URL.canParse(env.MONGO_URI) ||
+    new URL(env.MONGO_URI).pathname !== "/caresync_demo" ||
+    !new URL(env.MONGO_URI).hostname.endsWith(".mongodb.net") ||
+    ![env.WEB, env.API].every(
+      (value) =>
+        value.startsWith("https://") && new URL(value).origin === value,
+    )
+  )
+    throw Error(
+      "Configure Atlas caresync_demo and exact HTTPS origins for Render",
+    );
+}
+function connect() {
+  try {
+    return new MongoClient(env.MONGO_URI);
+  } catch {
+    throw Error("Invalid MongoDB connection settings");
+  }
+}
+export const client = connect(),
   db = client.db(),
   c = (name: string) => db.collection<any>(name);
 export const tx = <T>(fn: (s: ClientSession) => Promise<T>) =>

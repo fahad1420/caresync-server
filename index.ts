@@ -3,7 +3,7 @@ import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import { ZodError } from "zod";
-import { env, setup } from "./db.js";
+import { db, env, setup } from "./db.js";
 import { auth } from "./auth.js";
 import { slots } from "./slots.js";
 import { appointments, expire } from "./appointments.js";
@@ -38,7 +38,8 @@ a.use((q, r, next) => {
   next();
 });
 a.use("/api/auth", rateLimit({ limit: 15, windowMs: 60000 }));
-a.get("/api/health", (_, r) => {
+a.get("/api/health", async (_, r) => {
+  await db.command({ ping: 1 });
   r.json({ ok: true });
 });
 for (const register of [
