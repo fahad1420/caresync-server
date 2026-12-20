@@ -51,9 +51,12 @@ export async function seed() {
       { upsert: true, returnDocument: "after" },
     );
     if (i < 2) continue;
-    const department = ["Neurology", "Pediatrics", "Cardiology", "Dermatology"][
-        i % 4
-      ],
+    const department =
+        i === 8
+          ? "Orthopedics"
+          : i === 9
+            ? "General Medicine"
+            : ["Neurology", "Pediatrics", "Cardiology", "Dermatology"][i % 4],
       city = i % 2 ? "Sylhet" : "Dhaka",
       clinic = city + " Demo Centre",
       fee = 500 + i * 100;
@@ -80,7 +83,12 @@ export async function seed() {
           active: true,
           registration: "DEMO-00" + i,
           experience: i + 5 + " years",
-          conditions: ["headache", "child health", "heart", "skin"][i % 4],
+          conditions:
+            i === 8
+              ? "joint pain"
+              : i === 9
+                ? "general checkup"
+                : ["headache", "child health", "heart", "skin"][i % 4],
           qualifications: "MBBS, MD",
           rating: 4 + i / 10,
         },

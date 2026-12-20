@@ -41,6 +41,10 @@ export function admin(a: Express) {
       .toArray();
     r.json({
       users,
+      activeAppointments: await c("appointments").countDocuments({
+        verified: true,
+        status: { $in: ["Confirmed", "In-Progress"] },
+      }),
       doctors: await c("doctors")
         .aggregate([
           {

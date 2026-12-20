@@ -61,7 +61,22 @@ try {
   await call("admin/overview", d, undefined, 403);
   await call("slots", p, undefined, 403);
   await call("appointments", d, {}, 403);
-  await call("admin/overview", admin);
+  const summary = async () =>
+    (await (await call("admin/overview", admin)).json()) as {
+      activeAppointments: number;
+    };
+  assert.equal((await summary()).activeAppointments, 0);
+  const departments = (await (await call("departments", admin)).json()) as {
+    name: string;
+  }[];
+  assert.deepEqual(departments.map((d) => d.name).sort(), [
+    "Cardiology",
+    "Dermatology",
+    "General Medicine",
+    "Neurology",
+    "Orthopedics",
+    "Pediatrics",
+  ]);
   const list: any = await (
     await call(
       "doctors?department=cardiology&min=600&max=1200&city=dHaKa&sort=fee&page=2&limit=1",
@@ -256,6 +271,7 @@ try {
     peer = { id: crypto.randomUUID() };
   await call(video, p, peer, 403);
   await call("appointments/" + id, d, { status: "In-Progress" });
+  assert.ok((await summary()).activeAppointments >= 1);
   await call(video, other, peer, 403);
   await call(video, p, peer);
   await call(video, p, { id: crypto.randomUUID() }, 409);
