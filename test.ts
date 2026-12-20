@@ -64,7 +64,7 @@ try {
   await call("admin/overview", admin);
   const list: any = await (
     await call(
-      "doctors?department=Cardiology&min=600&max=1200&city=Dhaka&sort=fee&page=2&limit=1",
+      "doctors?department=cardiology&min=600&max=1200&city=dHaKa&sort=fee&page=2&limit=1",
     )
   ).json();
   assert.equal(list.total, 2);

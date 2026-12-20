@@ -52,12 +52,13 @@ export function catalog(a: Express) {
         }),
       );
     const d = c("doctors");
+    const options = { collation: { locale: "en", strength: 2 } };
     r.json({
       page,
       limit,
-      total: await d.countDocuments(filter),
+      total: await d.countDocuments(filter, options),
       items: await d
-        .find(filter)
+        .find(filter, options)
         .sort({
           [sort === "rating" ? "rating" : "fee"]: sort === "fee" ? 1 : -1,
           id: 1,
