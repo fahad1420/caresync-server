@@ -31,7 +31,7 @@ For persistent fixtures set MONGO_URI to a dedicated replica set database ending
 
 ## Architecture and endpoints
 
-Next App Router with Tailwind, React Query, Sonner, Motion, Lucide and Recharts forwards /api to Express. MongoDB transactions require a replica set. Use integer BDT and UTC timestamps. The interface displays Asia/Dhaka time. Authenticated requests use an HTTP-only sid cookie and POST requires the exact WEB origin except gateway callbacks.
+Next App Router with Tailwind, React Query, Sonner, CSS motion with reduced-motion support, Lucide and Recharts forwards /api to Express. MongoDB transactions require a replica set. Use integer BDT and UTC timestamps. The interface displays Asia/Dhaka time. Authenticated requests use an HTTP-only sid cookie and POST requires the exact WEB origin except gateway callbacks.
 
 | Method | Path under /api | Purpose |
 |---|---|---|
@@ -115,3 +115,9 @@ The optional features are saved specialists, persistent light and dark themes, a
 The extended client review covers 320, 375, 390, 768, 1024, 1440 and 1920 px. Camera access needs browser permission. Direct peer connections may fail on restrictive networks without TURN. A sleeping free backend can delay the first directory request.
 
 [Desktop preview](https://github.com/fahad1420/caresync-client/blob/master/screenshots/home-1440.png) and [mobile preview](https://github.com/fahad1420/caresync-client/blob/master/screenshots/home-375.png).
+
+### Reproducing the release checks
+
+Run npm run lint, npm run build and npm test in each repository, server first. The server test uses disposable fixtures with signed Stripe events. Browser tests use an isolated build. A real hosted payment requires a separate Stripe **test** checkout and signed webhook. Verify that the test receipt includes patient, doctor, registration, time, transaction and BDT amount. Never use a real card.
+
+The published site is an educational sandbox. Provider rotation and Atlas IP restrictions require owner verification. Google sign-in requires an interactive Google session. A local two-browser media test does not verify two physical networks.
