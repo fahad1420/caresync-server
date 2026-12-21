@@ -46,6 +46,7 @@ export function documents(a: Express) {
       .text("Reference   " + id)
       .moveDown()
       .font("Helvetica-Bold")
+      .text("Patient: " + (b.patientName || "Demo patient"))
       .text(b.doctorName)
       .font("Helvetica")
       .text("Registration: " + b.registration)

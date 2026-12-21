@@ -114,6 +114,21 @@ try {
     },
     409,
   );
+  const extra = {
+    start: new Date(Date.now() + 180 * 86400000).toISOString(),
+    end: new Date(Date.now() + 180 * 86400000 + 1800000).toISOString(),
+    mode: "Online", fee: 740,
+  };
+  const findExtra = async () => ((await (await call("slots", d)).json()) as any[])
+    .find((s) => s.start === extra.start);
+  await call("slots", d, extra);
+  const added = await findExtra();
+  assert.equal(added.doctor, slot.doctor);
+  await call("slots", d, { ...extra, id: added.id, fee: 750 });
+  const edited = await findExtra();
+  assert.equal(edited.fee, 750);
+  await call("slots", d, { id: edited.id, remove: true });
+  assert.equal(await findExtra(), undefined);
   const attempts = await Promise.all(
     Array.from({ length: 12 }, () =>
       call("appointments", p, { slot: slot.id }, 0),
@@ -257,6 +272,7 @@ try {
   });
   try {
     const pdf = await task.promise;
+    assert.equal(pdf.numPages, 1);
     const page = await pdf.getPage(1);
     const copy = (await page.getTextContent()).items
       .map((item) => ("str" in item ? item.str : ""))
@@ -265,6 +281,7 @@ try {
     for (const expected of [
       id,
       slot.doctorName,
+      "Patient: Demo Patient",
       "Registration: DEMO-002",
       slot.mode,
       "Consultation fee BDT " + slot.fee,
@@ -384,7 +401,12 @@ try {
   await call("appointments/" + id, d, {
     status: "Completed",
     notes: "Example",
+    prescription: "Synthetic prescription",
   });
+  const finished = ((await (await call("appointments", p)).json()) as any[])
+    .find((a) => a.id === id);
+  assert.equal(finished.attended, true);
+  assert.equal(finished.prescription, "Synthetic prescription");
   await call("consult/" + id, p, { kind: "rating", rating: 4 });
   assert.equal((await (await call("analytics/operator", d)).json()).rating, 4);
   await call(video, p, peer, 403);
@@ -459,6 +481,8 @@ try {
     experience: "2 years",
     fee: 400,
   });
+  await call("admin/manage", admin, { id: profile.id, action: "Rejected" });
+  await call("doctors/" + profile.id, "", undefined, 404);
   await call("admin/manage", admin, { id: profile.id, action: "Approved" });
   await call("doctors/" + profile.id);
   await call("admin/manage", admin, { id: profile.id, action: "suspend" });
@@ -472,6 +496,10 @@ try {
   );
   assert.ok(!JSON.stringify(overview).includes("data:image/"));
   await call("me", op, undefined, 401);
+  const visitor: any = await (await call("me", other)).json();
+  await call("admin/manage", admin, { id: visitor.id, action: "operator" });
+  await call("me", other, undefined, 401);
+  await call("admin/manage", admin, { id: visitor.id, action: "user" });
   assert.equal(
     (
       await fetch(process.env.API + "/api/logout", {
