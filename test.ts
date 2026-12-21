@@ -1,4 +1,5 @@
 ﻿import sharp from "sharp";
+import jwt from "jsonwebtoken";
 import assert from "node:assert/strict";
 const origin = "http://localhost:3000",
   password = "Test" + crypto.randomUUID();
@@ -61,6 +62,17 @@ try {
   await call("admin/overview", d, undefined, 403);
   await call("slots", p, undefined, 403);
   await call("appointments", d, {}, 403);
+  await call("admin/overview", p, undefined, 403);
+  for (const session of [admin, d]) await call("saved", session, undefined, 403);
+  await call("me", "sid=invalid", undefined, 401);
+  await call("me", "", undefined, 401);
+  await call("me?optional=1", "", undefined, 204);
+  await call("me?optional=1", "sid=invalid", undefined, 401);
+  await call("me?optional=1", p);
+  const claims = jwt.decode(p.slice(4)) as jwt.JwtPayload;
+  const expiredToken = jwt.sign({ id: claims.id, version: claims.version },
+    process.env.JWT_SECRET!, { expiresIn: -60 });
+  await call("me", "sid=" + expiredToken, undefined, 401);
   const summary = async () =>
     (await (await call("admin/overview", admin)).json()) as {
       activeAppointments: number;
@@ -84,6 +96,13 @@ try {
   ).json();
   assert.equal(list.total, 2);
   assert.equal(list.items[0].fee, 1100);
+  for (const mode of ["Online", "In%20person"]) {
+    const result: any = await (await call(
+      "doctors?search=Nadia&department=cardiology&city=dhaka&min=700&max=700&sort=fee&limit=1&page=1&mode=" + mode,
+    )).json();
+    assert.equal(result.total, 1);
+    assert.equal(result.items[0].name, "Dr. Nadia Karim");
+  }
   const [slot, second]: any = await (await call("slots", d)).json();
   await call(
     "slots",
@@ -96,13 +115,13 @@ try {
     409,
   );
   const attempts = await Promise.all(
-    Array.from({ length: 8 }, () =>
+    Array.from({ length: 12 }, () =>
       call("appointments", p, { slot: slot.id }, 0),
     ),
   );
   assert.deepEqual(attempts.map((x) => x.status).sort(), [
     200,
-    ...Array(7).fill(409),
+    ...Array(11).fill(409),
   ]);
   const { id }: any = await attempts.find((x) => x.ok)!.json();
   assert.equal(minorUnits(700, "BDT"), 70000);
@@ -342,6 +361,11 @@ try {
     .get("set-cookie")!
     .split(";")[0];
   await call("pdf/invoice/" + id, other, undefined, 404);
+  assert.deepEqual(await (await call("saved", other)).json(), []);
+  const refreshed = await login("patient");
+  assert.equal(((await (await call("saved", refreshed)).json()) as any[]).length, 1);
+  await call("saved", refreshed, { doctor: slot.doctor, remove: true });
+  assert.deepEqual(await (await call("saved", p)).json(), []);
   await call("consult/" + id, other, undefined, 403);
   await call("consult/" + id, p, { kind: "history", body: "Demo history" });
   const video = "video/" + id,

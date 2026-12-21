@@ -100,3 +100,18 @@ Run npm run build then npm run migrate:departments from the server directory aga
 ## Demo availability
 
 After building, run node --env-file=.env.submission dist/extend-demo-slots.js for a dry run against caresync_submission_demo. Append --apply to add missing half-hour online and clinic slots through the next twelve weeks for the eight seeded clinicians. The command skips overlapping times, checks existing records inside the transaction and never runs automatically. Recheck availability if evaluation is delayed.
+
+## Assignment verification guide
+
+| Challenge | Implementation | Verification |
+| --- | --- | --- |
+| Analytics | analytics.ts groups doctor visits by month and sums verified BDT amounts | Compare the operator dashboard with verified invoices |
+| Slot collisions | slots.ts and appointments.ts reject overlaps and reserve atomically | Server npm test sends 12 competing requests for one slot and expects one success |
+| Access control | auth.ts verifies JWT, account version, suspension and role | Server tests cover expired tokens, 401, 403 and ownership |
+| Specialist discovery | catalog.ts combines specialty, name, city, mode and fee bounds before sorting and paging | Test both visit modes and compare totals across pages |
+
+The optional features are saved specialists, persistent light and dark themes, and PDF receipts. In the private evaluator handoff use the patient account for favorites and receipts, the doctor for the queue and the administrator for payment audits. Never enter real medical data.
+
+The extended client review covers 320, 375, 390, 768, 1024, 1440 and 1920 px. Camera access needs browser permission. Direct peer connections may fail on restrictive networks without TURN. A sleeping free backend can delay the first directory request.
+
+[Desktop preview](https://github.com/fahad1420/caresync-client/blob/master/screenshots/home-1440.png) and [mobile preview](https://github.com/fahad1420/caresync-client/blob/master/screenshots/home-375.png).

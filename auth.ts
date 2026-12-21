@@ -155,7 +155,14 @@ export function auth(a: Express) {
     await c("users").updateOne({ id: r.locals.u.id }, { $inc: { version: 1 } });
     r.clearCookie("sid").json({});
   });
-  a.get("/api/me", guard(), (_, r) => {
+  a.get("/api/me", (req, res, next) => {
+    res.set("Cache-Control", "private, no-store");
+    if (req.query.optional === "1" && !req.cookies.sid) {
+      res.status(204).end();
+      return;
+    }
+    next();
+  }, guard(), (_, r) => {
     const { hash, license, sub, _id, version, ...data } = r.locals.u;
     r.json(data);
   });
