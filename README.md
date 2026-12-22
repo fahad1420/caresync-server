@@ -1,24 +1,24 @@
 # CareSync — Booking and consultation API
 
-This Express service powers CareSync, a specialist booking demo for Bangladesh. It manages accounts, appointment reservations, Stripe test payments and consultations. The Next.js client forwards requests under /api to this service.
+This Express service powers CareSync, a specialist booking platform for Bangladesh. It manages accounts, appointment reservations, Stripe test payments and consultations. The Next.js client forwards requests under /api to this service.
 
 [Live website](https://caresync-specialists.vercel.app) · [Client](https://github.com/fahad1420/caresync-client) · [Server](https://github.com/fahad1420/caresync-server) · [API health](https://caresync-specialists-api.onrender.com/api/health)
 
-## Evaluator sign-in
+## Test accounts
 
-[Open the login page](https://caresync-specialists.vercel.app/login). These shared accounts belong to the public assignment demo. Use fictional details and Stripe test cards only. Profiles, ratings and patient stories are fictional.
+[Open the login page](https://caresync-specialists.vercel.app/login). Use the accounts below to try each dashboard. Profiles and ratings are fictional. Use Stripe test cards only.
 
-| Role | Email | Demo password |
+| Role | Email | Password |
 | --- | --- | --- |
-| admin | admin@caresync.com | `Admin@1234` |
-| doctor | doctor@caresync.com | `Demo-135e86befa89c6d69c54` |
-| patient | patient@caresync.com | `Demo-135e86befa89c6d69c54` |
+| Admin | admin@caresync.com | `Admin@1234` |
+| Doctor | doctor@caresync.com | `Doctor@1234` |
+| Patient | patient@caresync.com | `Patient@1234` |
 
 - **Patient** — Find a specialist, save a profile, reserve a slot or cancel a pending visit. Paid receipts are under Payment history.
 - **Doctor (Operator)** — Set availability, mark attendance, issue prescriptions and review monthly earnings.
 - **Admin** — Check doctor applications, manage roles and departments, review support tickets and audit transactions.
 
-For video, use separate browser profiles. Open the same confirmed online appointment on both sides. The doctor selects **Mark present and begin visit**, then both participants select **Join video**. Direct calls use STUN. Some networks require a TURN relay, which this demo does not include.
+For video, use separate browser profiles. Open the same confirmed online appointment on both sides. The doctor selects **Mark present and begin visit**, then both participants select **Join video**. Direct calls use STUN. Calls may fail on networks that require a TURN relay.
 
 ## Backend stack
 
