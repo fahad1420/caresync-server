@@ -63,6 +63,10 @@ For persistent local data use a dedicated MongoDB replica set, set `MONGO_URI` a
 
 Checkout uses server-calculated BDT amounts. Only a verified payment confirms a booking. Register the test endpoint at `/api/stripe/webhook` with its own signing secret. [Stripe setup and database maintenance](OPERATIONS.md).
 
+## CareSync Assistant
+
+The chat endpoint requires consent and accepts up to five questions. It handles greetings and common emergency phrases locally. Gemini provides general guidance in English or Bengali. The server matches the suggested department to approved doctors and reads available slots and fees from MongoDB. Keep the Gemini key on the server.
+
 ## Assignment-10_CAT_0001
 
 | Technical challenge | Implementation |

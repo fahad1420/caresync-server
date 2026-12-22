@@ -304,7 +304,15 @@ try {
   await call("saved", p, { doctor: slot.doctor });
   await call("saved", p, { doctor: slot.doctor });
   assert.equal(((await (await call("saved", p)).json()) as any[]).length, 1);
-  await call("chat", "", { messages: ["chest pain"], consent: true });
+  const danger = await (
+    await call("chat", "", { messages: ["chest pain"], consent: true })
+  ).json();
+  assert.equal(danger.urgent, true);
+  assert.deepEqual(danger.items, []);
+  const identity = await (
+    await call("chat", "", { messages: ["আপনি কে?"], consent: true })
+  ).json();
+  assert.match(identity.answer, /CareSync Assistant/);
   const ask = (latest: string, status = 200) =>
     call(
       "chat",
@@ -329,6 +337,10 @@ try {
       return originalFetch(url, init);
     const body = JSON.parse(String(init?.body));
     assert.equal(body.generationConfig.responseSchema.type, "OBJECT");
+    assert.deepEqual(
+      JSON.parse(body.contents[0].parts[0].text).previousQuestions,
+      ["What does a neurologist do?"],
+    );
     assert.equal(
       JSON.parse(body.contents[0].parts[0].text).latestQuestion,
       "Follow up",
@@ -338,11 +350,22 @@ try {
     });
   };
   try {
-    for (payload of [reply, [reply]])
-      assert.equal(
-        (await (await ask("Follow up")).json()).answer,
-        reply.answer,
-      );
+    for (payload of [reply, [reply]]) {
+      const result = await (await ask("Follow up")).json();
+      assert.equal(result.answer, reply.answer);
+      assert.ok(result.items.length > 0);
+      for (const item of result.items) {
+        const profile = await (await call("doctors/" + item.id)).json();
+        assert.equal(profile.department, reply.department);
+        assert.equal(profile.name, item.name);
+        assert.ok(
+          profile.slots.some(
+            (s: { id: string; fee: number }) =>
+              s.id === item.slot.id && s.fee === item.fee,
+          ),
+        );
+      }
+    }
     for (payload of [[], [reply, reply], null]) {
       const failure = await ask("Follow up", 502);
       assert.match((await failure.json()).error, /try again/);
