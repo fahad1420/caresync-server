@@ -1,4 +1,4 @@
-﻿import sharp from "sharp";
+import sharp from "sharp";
 import jwt from "jsonwebtoken";
 import assert from "node:assert/strict";
 const origin = "http://localhost:3000",
@@ -263,6 +263,10 @@ try {
   assert.equal(stats.total, 1);
   assert.equal(stats.monthly[0].appointments, 1);
   assert.equal(stats.monthly[0].revenue, slot.fee);
+  const { documentPatient } = await import("./documents.js");
+  assert.equal(documentPatient("Demo patient 4f49f9"), "");
+  assert.equal(documentPatient("Demo patient 4f49f9", "Nila Roy"), "Nila Roy");
+  assert.equal(documentPatient("Nila Roy", "New Name"), "Nila Roy");
   const receipt = await call("pdf/invoice/" + id, p);
   assert.match(receipt.headers.get("content-type") || "", /application\/pdf/);
   const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
@@ -278,10 +282,11 @@ try {
       .map((item) => ("str" in item ? item.str : ""))
       .join(" ")
       .replace(/\s+/g, " ");
+    assert.doesNotMatch(copy, /Demo patient/i);
     for (const expected of [
       id,
       slot.doctorName,
-      "Patient: Demo Patient",
+      "APPOINTMENT",
       "Registration: DEMO-002",
       slot.mode,
       "Consultation fee BDT " + slot.fee,

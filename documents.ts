@@ -2,6 +2,14 @@ import PDF from "pdfkit";
 import type { Express } from "express";
 import { guard, check } from "./auth.js";
 import { c } from "./db.js";
+export function documentPatient(booked?: string, profile?: string) {
+  for (const value of [booked, profile]) {
+    const name = value?.trim();
+    if (name && !/^Demo patient(?: [a-f0-9]{6})?$/i.test(name)) return name;
+  }
+  return "";
+}
+
 function drawReceipt(
   doc: PDFKit.PDFDocument,
   data: {
@@ -79,7 +87,7 @@ function drawReceipt(
 
   label("APPOINTMENT", 48, 311, 9, teal, true);
   label("SPECIALIST", 318, 311, 9, teal, true);
-  name("Patient: " + data.patient, 48);
+  name(data.patient ? "Patient: " + data.patient : data.mode, 48);
   name(data.doctor, 318);
   label(data.time + " Dhaka", 48, 377, 11, muted);
   label("Registration: " + data.registration, 318, 377, 11, muted);
@@ -87,7 +95,7 @@ function drawReceipt(
   rule(417);
   label("Consultation fee", 48, 442, 14, ink, true);
   label("BDT " + data.fee, 564, 442, 14, ink, true, true);
-  label(data.mode, 48, 464, 11, muted);
+  if (data.patient) label(data.mode, 48, 464, 11, muted);
   rule(500);
 
   doc.roundedRect(48, 528, 516, 106, 12).fill("#eff8f7");
@@ -133,10 +141,14 @@ export function documents(a: Express) {
       hour: "2-digit",
       minute: "2-digit",
     });
+    const patient = documentPatient(
+      b.patientName,
+      u.role === "user" ? u.name : undefined,
+    );
     if (invoice) {
       drawReceipt(doc, {
         reference: String(id),
-        patient: b.patientName || "Demo patient",
+        patient,
         doctor: b.doctorName,
         registration: b.registration,
         time: dhaka.format(b.start),
@@ -162,8 +174,9 @@ export function documents(a: Express) {
       .fontSize(12)
       .text("Reference   " + id)
       .moveDown()
-      .font("Helvetica-Bold")
-      .text("Patient: " + (b.patientName || "Demo patient"))
+      .font("Helvetica-Bold");
+    if (patient) doc.text("Patient: " + patient);
+    doc
       .text(b.doctorName)
       .font("Helvetica")
       .text("Registration: " + b.registration)
