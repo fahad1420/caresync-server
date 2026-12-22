@@ -6,7 +6,19 @@ Express and TypeScript service for specialist discovery, reservations, sandbox b
 
 [CareSync frontend](https://caresync-specialists.vercel.app) · [Client repository](https://github.com/fahad1420/caresync-client) · [Server repository](https://github.com/fahad1420/caresync-server)
 
-CareSync is live on Vercel with Express on Render and a dedicated MongoDB Atlas demo database. Check [API health](https://caresync-specialists-api.onrender.com/api/health) before using database-backed workflows. Only synthetic data and Stripe test mode are supported. The evaluator receives three demo sign-ins privately for this isolated environment. Never publish credentials for an existing database.
+CareSync is live on Vercel with Express on Render and a dedicated MongoDB Atlas demo database. Check [API health](https://caresync-specialists-api.onrender.com/api/health) before using database-backed workflows. Only synthetic data and Stripe test mode are supported. Use only the application accounts below. Never publish infrastructure secrets.
+
+## Evaluator sign-in
+
+[Open the live login page](https://caresync-specialists.vercel.app/login). These shared accounts are for the public, synthetic assignment database only. Anyone can change the demo data. Do not enter personal information or real payment details.
+
+| Role | Email | Demo password |
+| --- | --- | --- |
+| admin | admin@caresync.com | `Admin@1234` |
+| doctor | doctor@caresync.com | `Demo-135e86befa89c6d69c54` |
+| patient | patient@caresync.com | `Demo-135e86befa89c6d69c54` |
+
+Use separate browser profiles for the doctor and patient. For an online visit open the same verified booking, have the doctor mark the patient present, and choose **Join video** on both devices. The frontend uses Cloudflare STUN for network discovery. Restrictive networks may require TURN.
 
 ## Assignment workflows
 
@@ -55,11 +67,11 @@ Server test.ts exercises analytics.ts aggregation, slots.ts and appointments.ts 
 
 For an authorized synthetic deployment use Render with npm ci --include=dev followed by npm run build and npm start. Configure Atlas network access, WEB as the exact Vercel origin, API as the public Render origin and JWT_SECRET. Use Vercel's Next preset with API set before building. Avoid trailing slashes. Set GOOGLE_ID and NEXT_PUBLIC_GOOGLE_ID to the same web client ID and authorize the frontend origin. Keep IMGBB_KEY, GEMINI_KEY, GEMINI_MODEL, STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET on Render only. Register the sandbox webhook described below. Check /api/health after cold starts. Verify cookies and callbacks before sharing.
 
-This is a demonstration. Do not use real patient information or credentials. Online visits support appointment-scoped WebRTC and text. Join after the doctor starts a verified online appointment. Closing the visit stops local media. Use a single backend instance for ephemeral signaling. NEXT_PUBLIC_STUN_URL optionally supplies a public STUN URL at build time. Host-only candidates may fail across networks. No TURN relay is bundled. The deployed system is for synthetic evaluation only. Real cross-network media quality and clinical suitability are unverified.
+This is a demonstration. Do not use real patient information or credentials. Online visits support appointment-scoped WebRTC and text. Join after the doctor starts a verified online appointment. Closing the visit stops local media. Use a single backend instance for ephemeral signaling. Set NEXT_PUBLIC_STUN_URL to stun:stun.cloudflare.com:3478 at build time for the hosted demo. Host-only candidates may fail across networks. No TURN relay is bundled. The deployed system is for synthetic evaluation only. Real cross-network media quality and clinical suitability are unverified.
 
 ## Integration checks
 
-For assignment hosting, create a separate empty Atlas database named caresync_submission_demo. Grant a dedicated database user readWrite only there. Keep existing local data separate. In the server directory fill an ignored .env.submission from .env.example with the new URI and seed settings. Check the database name before running npm run build, then node --env-file=.env.submission dist/verify-atlas.js and node --env-file=.env.submission dist/populate.js once before opening registration. The probe removes only its own temporary marker. Keep seed passwords local and supply demo credentials privately.
+For assignment hosting, create a separate empty Atlas database named caresync_submission_demo. Grant a dedicated database user readWrite only there. Keep existing local data separate. In the server directory fill an ignored .env.submission from .env.example with the new URI and seed settings. Check the database name before running npm run build, then node --env-file=.env.submission dist/verify-atlas.js and node --env-file=.env.submission dist/populate.js once before opening registration. The probe removes only its own temporary marker. Use separate credentials for any other deployment.
 
 Use the free Render blueprint with the submission URI and exact HTTPS origins. Keep GOOGLE_ALIAS_SECRET stable and private (generated by the blueprint, minimum 32 random characters). This makes hosted Google logins use stable demo aliases without storing Google names, photos or email addresses. Use fictional data in forms. Configure only test Stripe keys and the signing secret for the hosted endpoint. Restrict Atlas to approved outbound addresses. The public deployment uses the linked Vercel origin and Render API. A cold start can delay the first response.
 
@@ -110,7 +122,7 @@ After building, run node --env-file=.env.submission dist/extend-demo-slots.js fo
 | Access control | auth.ts verifies JWT, account version, suspension and role | Server tests cover expired tokens, 401, 403 and ownership |
 | Specialist discovery | catalog.ts combines specialty, name, city, mode and fee bounds before sorting and paging | Test both visit modes and compare totals across pages |
 
-The optional features are saved specialists, persistent light and dark themes, and PDF receipts. In the private evaluator handoff use the patient account for favorites and receipts, the doctor for the queue and the administrator for payment audits. Never enter real medical data.
+The optional features are saved specialists, persistent light and dark themes, and PDF receipts. Use the patient account for favorites and receipts, the doctor for the queue and the administrator for payment audits. Never enter real medical data.
 
 The extended client review covers 320, 375, 390, 768, 1024, 1440 and 1920 px. Camera access needs browser permission. Direct peer connections may fail on restrictive networks without TURN. A sleeping free backend can delay the first directory request.
 
